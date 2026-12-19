@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="lib/leaflet.css">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#000;color:#f2f2f2;font:15px/1.3 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;touch-action:manipulation;background:#000;color:#f2f2f2;font:15px/1.3 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 #app{display:flex;flex-direction:column;height:100vh;height:100dvh;padding-top:env(safe-area-inset-top)}
 #top{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid #222}
 #top h1{font-size:18px;margin:0;flex:1;letter-spacing:.5px}
@@ -50,8 +50,10 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 /* dibujo */
 #tools{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid #222}
 #tools button{white-space:nowrap;padding:7px 10px;font-size:13px}
-#stage{flex:1;min-height:0;position:relative;background:#222}
+#stage{flex:1;min-height:0;position:relative;background:#222;touch-action:none}
 #svg{width:100%;height:100%;display:block;touch-action:none;background:#2a2a2a}
+#zoomBtns{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:8px}
+#zoomBtns button{width:46px;height:46px;padding:0;font-size:22px;line-height:1;background:rgba(0,0,0,.72);border-color:#555}
 #selbar{display:none;position:absolute;left:8px;right:8px;bottom:8px;gap:6px;overflow-x:auto;background:rgba(0,0,0,.88);border:1px solid #444;border-radius:12px;padding:6px}
 #selbar button{white-space:nowrap;padding:7px 10px;font-size:13px}
 #selbar[data-k="line"] .nl,#selbar[data-k="veh"] .nv,#selbar:not([data-k="line"]) .ol{display:none}
@@ -118,6 +120,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
         <g id="over" pointer-events="none"></g>
         <g id="ui"></g>
       </svg>
+      <div id="zoomBtns"><button data-z="in">＋</button><button data-z="out">－</button><button data-z="fit">⤢</button></div>
       <div id="selbar" data-k="">
         <button data-a="rotl">↺ 15°</button>
         <button data-a="rotr">↻ 15°</button>
@@ -185,7 +188,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.0';
+const VERSION='1.0.1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
@@ -620,7 +623,7 @@ function drawUI(){
   bar.dataset.k=(it.p||it.t==='free')?'line':(it.t==='veh'?'veh':'obj');
   const k=kpx();let h='';
   if(it.p){
-    it.p.forEach((q,i)=>h+=`<circle data-h="p${i}" cx="${q[0]}" cy="${q[1]}" r="${15*k}" fill="#fff" stroke="#ff8a00" stroke-width="${3*k}"/>`);
+    it.p.forEach((q,i)=>h+=`<circle data-h="p${i}" cx="${q[0]}" cy="${q[1]}" r="${30*k}" fill="rgba(0,0,0,0.002)"/><circle cx="${q[0]}" cy="${q[1]}" r="${13*k}" fill="#fff" stroke="#ff8a00" stroke-width="${3*k}" pointer-events="none"/>`);
   }else if(it.t==='free'){
     const xs=it.pts.map(p=>p[0]),ys=it.pts.map(p=>p[1]);const x=Math.min(...xs),y=Math.min(...ys);
     h+=`<rect x="${x-10*k}" y="${y-10*k}" width="${Math.max(...xs)-x+20*k}" height="${Math.max(...ys)-y+20*k}" fill="none" stroke="#ff8a00" stroke-width="${2*k}" stroke-dasharray="${6*k} ${4*k}"/>`;
@@ -629,9 +632,10 @@ function drawUI(){
       const bb=e.getBBox(),s=it.s||1,pad=8*k/s,kk=k/s;
       const cx=bb.x+bb.width/2,top=bb.y-pad;
       h+=`<g transform="${xf(it)}"><rect x="${bb.x-pad}" y="${bb.y-pad}" width="${bb.width+2*pad}" height="${bb.height+2*pad}" fill="none" stroke="#ff8a00" stroke-width="${2*kk}" stroke-dasharray="${6*kk} ${4*kk}"/>`+
-         `<line x1="${cx}" y1="${top}" x2="${cx}" y2="${top-26*kk}" stroke="#ff8a00" stroke-width="${2*kk}"/>`+
-         `<circle data-h="rot" cx="${cx}" cy="${top-34*kk}" r="${15*kk}" fill="#ff8a00" stroke="#fff" stroke-width="${2.5*kk}"/>`+
-         `<path d="M${cx-6*kk} ${top-36*kk}a${6*kk} ${6*kk} 0 1 1 ${2*kk} ${5*kk}" fill="none" stroke="#000" stroke-width="${2*kk}"/></g>`;
+         `<line x1="${cx}" y1="${top}" x2="${cx}" y2="${top-30*kk}" stroke="#ff8a00" stroke-width="${2*kk}" pointer-events="none"/>`+
+         `<circle data-h="rot" cx="${cx}" cy="${top-40*kk}" r="${32*kk}" fill="rgba(0,0,0,0.002)"/>`+
+         `<circle cx="${cx}" cy="${top-40*kk}" r="${15*kk}" fill="#ff8a00" stroke="#fff" stroke-width="${2.5*kk}" pointer-events="none"/>`+
+         `<path d="M${cx-6*kk} ${top-42*kk}a${6*kk} ${6*kk} 0 1 1 ${2*kk} ${5*kk}" fill="none" stroke="#000" stroke-width="${2*kk}" pointer-events="none"/></g>`;
     }
   }
   gUI.innerHTML=h;
@@ -688,33 +692,58 @@ function startTool(p){
 }
 
 /* ---------- gestos ---------- */
-const ptrs=new Map();let drag=null,pinch=null,lastTap={t:0,id:null};
-function zoomAt(f,cx,cy){
-  const sh=SHEETS[S.orient];
-  const nw=Math.min(Math.max(view.w*f,sh.W*0.03),sh.W*5),r=nw/view.w;
-  const p=toSvgXY(cx,cy);
-  view.w=nw;view.h*=r;view.x=p.x-(p.x-view.x)*r;view.y=p.y-(p.y-view.y)*r;
-  svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);
-  const q=toSvgXY(cx,cy);view.x+=p.x-q.x;view.y+=p.y-q.y;applyView();
-}
+const ptrs=new Map();let drag=null,pinch=null;
+const clampW=w=>{const sh=SHEETS[S.orient];return Math.min(Math.max(w,sh.W*0.03),sh.W*5)};
 function toSvgXY(cx,cy){return toSvg({clientX:cx,clientY:cy})}
-svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
+function zoomBy(f,cx,cy){
+  const r=svg.getBoundingClientRect();if(cx==null){cx=r.left+r.width/2;cy=r.top+r.height/2}
+  const p0=toSvgXY(cx,cy),nw=clampW(view.w*f),rr=nw/view.w;
+  view.w=nw;view.h*=rr;svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);
+  const p1=toSvgXY(cx,cy);view.x+=p0.x-p1.x;view.y+=p0.y-p1.y;applyView();
+}
+svg.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
+$$('#zoomBtns [data-z]').forEach(b=>b.onclick=()=>{const z=b.dataset.z;if(z==='fit')fitView();else zoomBy(z==='in'?1/1.4:1.4)});
+// evitar zoom/scroll de la página en iOS y Android
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
+document.addEventListener('touchmove',e=>{if(e.target.closest&&e.target.closest('#stage'))e.preventDefault()},{passive:false});
+
+function distSeg(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((p.x-a[0])*dx+(p.y-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-(a[0]+t*dx),p.y-(a[1]+t*dy))}
+function hitIt(it,p,pad){
+  if(it.p)return distSeg(p,it.p[0],it.p[1])<=pad+(it.w||7)/2;
+  if(it.t==='free'){for(let i=1;i<it.pts.length;i++)if(distSeg(p,it.pts[i-1],it.pts[i])<=pad+(it.w||7)/2)return true;return false}
+  const e=elOf(it.id);if(!e)return false;
+  let bb;try{bb=e.getBBox()}catch(_){return false}
+  const sc=it.s||1,r=(it.rot||0)*Math.PI/180,dx=p.x-it.x,dy=p.y-it.y;
+  const lx=(dx*Math.cos(r)+dy*Math.sin(r))/sc,ly=(-dx*Math.sin(r)+dy*Math.cos(r))/sc,m=pad/sc;
+  return lx>=bb.x-m&&lx<=bb.x+bb.width+m&&ly>=bb.y-m&&ly<=bb.y+bb.height+m;
+}
+function hitTest(p){
+  const pad=22*kpx(),cur=sel();
+  if(cur&&cur.t!=='road'&&hitIt(cur,p,pad))return cur.id;
+  const order=[...S.items].reverse().sort((a,b)=>(PRIO[b.t]??9)-(PRIO[a.t]??9));
+  for(const it of order){if(it.t==='road')continue;if(hitIt(it,p,pad))return it.id}
+  return null;
+}
+function startPinch(){
+  if(drag&&drag.m==='create'){S.items=S.items.filter(i=>i.id!==drag.it.id);undoStack.pop();renderAll()}
+  else if(drag&&drag.moved)touch();
+  drag=null;
+  const [a,b]=[...ptrs.values()];
+  pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};
+}
 svg.addEventListener('pointerdown',e=>{
-  svg.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===2){
-    if(drag&&drag.m==='create'){S.items=S.items.filter(i=>i.id!==drag.it.id);renderAll()}
-    drag=null;const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};return;
-  }
-  if(ptrs.size>2)return;
+  for(const id of [...ptrs.keys()]){let ok=false;try{ok=svg.hasPointerCapture(id)}catch(_){}if(!ok)ptrs.delete(id)}
+  if(e.pointerType==='mouse'&&e.button!==0)return;
+  try{svg.setPointerCapture(e.pointerId)}catch(_){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size>=2){startPinch();return}
   const p=toSvg(e);
   if(tool!=='select'){const it=startTool(p);if(it)drag={m:'create',it,start:p};return}
-  const hd=e.target.closest&&e.target.closest('[data-h]'),ie=e.target.closest&&e.target.closest('.it');
+  const hd=e.target.closest&&e.target.closest('[data-h]');
   if(hd&&sel()){drag={m:hd.dataset.h,start:p,moved:false,it:sel(),orig:JSON.parse(JSON.stringify(sel()))};return}
-  if(ie){
-    const id=ie.dataset.id;
-    const now=Date.now();
-    if(lastTap.id===id&&now-lastTap.t<320){editLabel();lastTap={t:0,id:null};return}
-    lastTap={t:now,id};
+  let id=hitTest(p);
+  if(!id){const ie=e.target.closest&&e.target.closest('.it');if(ie)id=ie.dataset.id}
+  if(id){
     select(id);const it=sel();
     drag={m:'move',start:p,moved:false,it,orig:JSON.parse(JSON.stringify(it))};return;
   }
@@ -723,27 +752,25 @@ svg.addEventListener('pointerdown',e=>{
 svg.addEventListener('pointermove',e=>{
   if(!ptrs.has(e.pointerId))return;
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pinch&&ptrs.size>=2){
+  if(ptrs.size>=2){
+    if(!pinch)startPinch();
     const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
-    const p0=toSvgXY(pinch.cx,pinch.cy),sh=SHEETS[S.orient];
-    if(d>5&&pinch.d>5){
-      const nw=Math.min(Math.max(view.w*pinch.d/d,sh.W*0.03),sh.W*5),r=nw/view.w;
-      view.w=nw;view.h*=r;svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`);
-    }
+    const p0=toSvgXY(pinch.cx,pinch.cy);
+    if(d>8&&pinch.d>8){const nw=clampW(view.w*pinch.d/d),r=nw/view.w;view.w=nw;view.h*=r;svg.setAttribute('viewBox',`${view.x} ${view.y} ${view.w} ${view.h}`)}
     const p1=toSvgXY(cx,cy);view.x+=p0.x-p1.x;view.y+=p0.y-p1.y;applyView();
-    pinch={d,cx,cy};return;
+    pinch={d:d>8?d:pinch.d,cx,cy};return;
   }
   if(!drag)return;
   const p=toSvg(e);
   if(drag.m==='pan'){view.x+=drag.start.x-p.x;view.y+=drag.start.y-p.y;applyView();return}
   if(drag.m==='create'){
     const it=drag.it;
-    if(it.t==='free'){const l=it.pts[it.pts.length-1];if(Math.hypot(p.x-l[0],p.y-l[1])>5)it.pts.push([p.x,p.y])}
+    if(it.t==='free'){const l=it.pts[it.pts.length-1];if(Math.hypot(p.x-l[0],p.y-l[1])>5*kpx())it.pts.push([p.x,p.y])}
     else it.p[1]=[p.x,p.y];
     refresh(it);return;
   }
   const it=drag.it,o=drag.orig,dx=p.x-drag.start.x,dy=p.y-drag.start.y;
-  if(!drag.moved){if(Math.hypot(dx,dy)<3*kpx())return;drag.moved=true;pushUndo()}
+  if(!drag.moved){if(Math.hypot(dx,dy)<4*kpx())return;drag.moved=true;pushUndo()}
   if(drag.m==='move'){
     if(it.p)it.p=o.p.map(q=>[q[0]+dx,q[1]+dy]);
     else if(it.pts)it.pts=o.pts.map(q=>[q[0]+dx,q[1]+dy]);
@@ -757,14 +784,18 @@ svg.addEventListener('pointermove',e=>{
   refresh(it);drawUI();
 });
 function endPtr(e){
+  if(!ptrs.has(e.pointerId))return;
   ptrs.delete(e.pointerId);
-  if(ptrs.size<2)pinch=null;
+  if(ptrs.size>=2){const [a,b]=[...ptrs.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};return}
+  if(ptrs.size===1){ // queda un dedo tras el zoom: sigue moviendo el mapa sin saltos
+    pinch=null;const q=[...ptrs.values()][0];drag={m:'pan',start:toSvgXY(q.x,q.y)};return;
+  }
+  pinch=null;
   if(!drag)return;
-  if(ptrs.size>0&&drag.m!=='create')return;
   if(drag.m==='create'){
     const it=drag.it;
     const len=it.pts?it.pts.length:Math.hypot(it.p[1][0]-it.p[0][0],it.p[1][1]-it.p[0][1]);
-    if((it.pts&&len<3)||(!it.pts&&len<12)){S.items=S.items.filter(i=>i.id!==it.id);undoStack.pop();renderAll()}
+    if((it.pts&&len<3)||(!it.pts&&len<12*kpx())){S.items=S.items.filter(i=>i.id!==it.id);undoStack.pop();renderAll()}
     else{renderAll();select(it.id);touch()}
     tool='select';buildTools();
   }else if(drag.moved)touch();
@@ -772,7 +803,11 @@ function endPtr(e){
 }
 svg.addEventListener('pointerup',endPtr);
 svg.addEventListener('pointercancel',endPtr);
+svg.addEventListener('lostpointercapture',endPtr);
 svg.addEventListener('contextmenu',e=>e.preventDefault());
+function resetPointers(){ptrs.clear();pinch=null;if(drag&&drag.m==='create'){S.items=S.items.filter(i=>i.id!==drag.it.id);renderAll()}drag=null}
+window.addEventListener('blur',resetPointers);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetPointers()});
 
 /* ---------- barra de selección ---------- */
 function editLabel(){
