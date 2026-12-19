@@ -64,7 +64,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 #svg{width:100%;height:100%;display:block;touch-action:none;background:#2a2a2a}
 #zoomBtns{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:8px}
 #zoomBtns button{width:46px;height:46px;padding:0;font-size:22px;line-height:1;background:rgba(0,0,0,.72);border-color:#555}
-#selbar{display:none;position:absolute;left:8px;right:8px;bottom:8px;gap:6px;overflow-x:auto;background:rgba(0,0,0,.88);border:1px solid #444;border-radius:12px;padding:6px}
+#selbar{display:none;position:absolute;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);gap:6px;overflow-x:auto;background:rgba(0,0,0,.88);border:1px solid #444;border-radius:12px;padding:6px}
 #selbar button{white-space:nowrap;padding:7px 10px;font-size:13px}
 #selbar[data-k="line"] .nl,#selbar[data-k="veh"] .nv,#selbar:not([data-k="line"]) .ol{display:none}
 #selbar[data-k="line"] .nl{display:none}
@@ -109,8 +109,8 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
   #zoomBtns{top:50%;transform:translateY(-50%);right:6px;gap:6px}
   #zoomBtns button{width:40px;height:40px;font-size:20px}
   #zoomBtns #bAdd{display:block;width:auto;padding:0 8px;font-size:13px;height:40px;background:#ff8a00;color:#000;border-color:#ff8a00}
-  #selbar{left:6px;right:60px;bottom:6px;padding:4px}
-  #selbar button{padding:5px 9px;font-size:12px}
+  #selbar{left:6px;right:60px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);padding:5px;gap:6px}
+  #selbar button{padding:0 12px;font-size:13px;height:42px}
   #pal{position:absolute;top:0;right:0;bottom:0;width:272px;z-index:20;transform:translateX(105%);visibility:hidden;transition:transform .18s,visibility 0s .18s;border:0;border-left:1px solid #333;background:rgba(5,5,5,.97);display:flex;flex-direction:column;min-height:0}
   #pal.open{transform:none;visibility:visible;transition:transform .18s}
   #palClose{display:block}
@@ -256,12 +256,20 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.11';
+const VERSION='1.0.13';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+/* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
+function tap(el,fn){
+  let down=false,sx=0,sy=0;
+  el.addEventListener('pointerdown',e=>{down=true;sx=e.clientX;sy=e.clientY});
+  el.addEventListener('pointercancel',()=>{down=false});
+  el.addEventListener('pointerup',e=>{if(!down)return;down=false;if(Math.hypot(e.clientX-sx,e.clientY-sy)<30){el._t=Date.now();e.preventDefault();fn(e)}});
+  el.addEventListener('click',e=>{if(Date.now()-(el._t||0)<700)return;fn(e)});
+}
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
 const f2=n=>Math.round(n*100)/100;
-const UC=['#2f7de1','#e5483b','#2fa84f','#f59e0b','#8e44ad','#16a2a8','#e84393','#6c757d'];
+const UC=['#111111','#ffffff','#7b7f85'];
 const LC=['#e5483b','#111111','#2f7de1','#f59e0b','#ffffff','#2fa84f'];
 const SHEETS={
   h:{W:1800,H:840,pw:297,ph:210,m:10,name:'Horizontal'},
@@ -620,7 +628,8 @@ const VEH={
   taxi:{n:'Taxi',ex:'Berlina taxi',len:4.7,wid:1.82,p:'U',min:104},
   moto:{n:'Moto',ex:'Motocicleta',len:2.1,wid:0.8,p:'U',min:80},
   scooter:{n:'Scooter',ex:'Ciclomotor / scooter',len:1.9,wid:0.75,p:'U',min:76},
-  bike:{n:'Bici / VMP',ex:'Bicicleta, patinete',len:1.8,wid:0.6,p:'U',min:72},
+  bike:{n:'Bicicleta',ex:'Bicicleta',len:1.8,wid:0.6,p:'U',min:72},
+  kick:{n:'Patinete',ex:'Patinete eléctrico',len:1.1,wid:0.55,p:'U',min:64},
   ped:{n:'Peatón',ex:'Peatón',len:0.8,wid:0.8,p:'P',min:48}
 };
 for(const k in VEH){const d=VEH[k];d.vb=`${-(d.len/2+.35)} ${-(d.wid/2+.35)} ${d.len+.7} ${d.wid+.7}`}
@@ -675,126 +684,141 @@ const CAR={
   suvl:{nw:.9,tw:.94,ws:[.10,.26],rg:[-.40,-.32],roof:[-.32,.10],kind:'suv'},
   mpv:{nw:.88,tw:.95,ws:[.12,.28],rg:[-.45,-.38],roof:[-.38,.12],kind:'suv'}
 };
-function carHTML(k,L,w,c,sw){
-  const P=CAR[k],h=w/2,a=L/2,body=k==='police'||k==='taxi'?'#f3f5f7':c,out=shade(body,-.42),roof=shade(body,.14),rr=w*.2;
-  const bp=bodyPath(L,w,P.nw,P.tw,rr);
-  let o=`<path d="${bp}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="${r3(w*.1)}" stroke-linejoin="round"/>`;
-  o+=`<path d="${bp}" fill="${body}" stroke="${out}" stroke-width="${r3(sw)}" stroke-linejoin="round"/>`;
-  if(P.kind==='sedan')o+=rect(-a+L*.025,-h*.7,(P.rg[0]*L)-(-a+L*.025),h*1.4,'rgba(0,0,0,.07)',`rx="${r3(w*.06)}"`);
-  // luneta, parabrisas y lunas laterales
-  o+=glassTrap(P.ws[0]*L,h*.68,P.ws[1]*L,h*.74);
-  o+=glassTrap(P.rg[1]*L,h*.6,P.rg[0]*L,h*.66);
-  o+=rect(P.rg[1]*L,-h*.86,(P.ws[0]-P.rg[1])*L,h*.17,GD)+rect(P.rg[1]*L,h*.69,(P.ws[0]-P.rg[1])*L,h*.17,GD);
-  // techo
-  o+=rect(P.roof[0]*L,-h*.67,(P.roof[1]-P.roof[0])*L,h*1.34,roof,`rx="${r3(w*.07)}" stroke="${shade(body,-.18)}" stroke-width="${r3(sw*.6)}"`);
-  if(k==='car'||k==='mini'||k==='suvl')o+=rect(P.roof[0]*L+L*.05,-h*.34,(P.roof[1]-P.roof[0])*L*.55,h*.68,shade(c,-.28),`rx="${r3(w*.05)}" opacity=".85"`);
-  if(P.kind==='suv'){const y=h*.52;for(const s of [-1,1])o+=`<line x1="${r3(P.roof[0]*L+L*.02)}" y1="${r3(s*y)}" x2="${r3(P.roof[1]*L-L*.02)}" y2="${r3(s*y)}" stroke="${shade(body,-.45)}" stroke-width="${r3(sw*1.2)}" stroke-linecap="round"/>`}
-  // capó
-  o+=`<line x1="${r3(P.ws[1]*L+L*.015)}" y1="0" x2="${r3(a-L*.05)}" y2="0" stroke="rgba(0,0,0,.14)" stroke-width="${r3(sw*.7)}"/>`;
-  if(k==='police'){
-    const bl='#1f4e9c';
-    o+=rect(P.ws[1]*L+L*.01,-h*.72,a-P.ws[1]*L-L*.05,h*1.44,bl,'opacity=".92"')+rect(-a+L*.04,-h*.68,P.rg[0]*L+a-L*.04,h*1.36,bl,'opacity=".92"');
-    o+=rect(P.rg[1]*L,-h*.99,(P.ws[0]-P.rg[1])*L,h*.12,bl)+rect(P.rg[1]*L,h*.87,(P.ws[0]-P.rg[1])*L,h*.12,bl);
-    o+=rect(-L*.035,-h*.6,L*.07,h*.6,'#e5483b')+rect(-L*.035,0,L*.07,h*.6,'#2f7de1');
+/* ---------- unidades: siluetas planas en blanco y negro ---------- */
+function vstyle(c){
+  const n=parseInt(String(c).replace('#',''),16)||0,lum=.299*(n>>16)+.587*((n>>8)&255)+.114*(n&255);
+  if(lum<90)return {B:'#111',I:'#fff',S:'#fff',sw:.045};
+  if(lum>200)return {B:'#fff',I:'#111',S:'#111',sw:.07};
+  return {B:'#7b7f85',I:'#fff',S:'#111',sw:.06};
+}
+const WHL='#555';
+function carPath(fx,fy){
+  const P=[['M',2.175,0],['C',2.175,-.45,2.05,-.72,1.7,-.8],['C',1.5,-.84,1.3,-.9,1,-.9],['C',.7,-.9,.6,-.85,.3,-.85],['L',-.3,-.85],['C',-.6,-.85,-.7,-.9,-1,-.9],['C',-1.6,-.9,-1.95,-.82,-2.05,-.6],['C',-2.15,-.4,-2.175,-.2,-2.175,0],['C',-2.175,.2,-2.15,.4,-2.05,.6],['C',-1.95,.82,-1.6,.9,-1,.9],['C',-.7,.9,-.6,.85,-.3,.85],['L',.3,.85],['C',.6,.85,.7,.9,1,.9],['C',1.3,.9,1.5,.84,1.7,.8],['C',2.05,.72,2.175,.45,2.175,0],['Z']];
+  return P.map(s=>s[0]+s.slice(1).map((v,i)=>r3(v*(i%2?fy:fx))).join(' ')).join('');
+}
+function carSvg(k,st){
+  const {B,I,S,sw}=st;let o='';
+  for(const [x,y] of [[.7,-.98],[.7,.86],[-1.5,-.98],[-1.5,.86]])o+=`<rect x="${x}" y="${y}" width=".7" height=".12" rx=".05" fill="${WHL}"/>`;
+  for(const s of [-1,1])o+=`<path d="M.72 ${s*.84}L.55 ${s*1}L.4 ${s*.98}L.48 ${s*.84}Z" fill="${B}" stroke="${S}" stroke-width=".03"/>`;
+  o+=`<path d="${carPath(1,1)}" fill="${B}" stroke="${S}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  o+=`<path d="M1 -.58C.8 -.66 .5 -.74 .2 -.74L-.9 -.72C-1.3 -.7 -1.5 -.62 -1.6 -.5L-1.6 .5C-1.5 .62 -1.3 .7 -.9 .72L.2 .74C.5 .74 .8 .66 1 .58C1.08 .3 1.08 -.3 1 -.58Z" fill="${I}"/>`;
+  o+=`<rect x="-1" y="-.6" width="1.35" height="1.2" rx=".3" fill="${B}"/>`;
+  o+=`<path d="M1.2 -.3Q1.65 -.28 1.95 -.15M1.2 .3Q1.65 .28 1.95 .15" stroke="${I}" stroke-width=".035" fill="none" stroke-linecap="round"/>`;
+  if(k==='suv'||k==='suvl'||k==='mpv')o+=`<path d="M-.9 -.46L.28 -.46M-.9 .46L.28 .46" stroke="${I}" stroke-width=".04" stroke-linecap="round"/>`;
+  if(k==='police')o+=`<rect x="-.44" y="-.45" width=".22" height=".9" rx=".05" fill="${I}"/>`;
+  if(k==='taxi')o+=`<rect x="-.47" y="-.18" width=".3" height=".36" rx=".06" fill="${I}"/>`;
+  for(const s of [-1,1]){
+    o+=`<path d="M1.92 ${s*.62}Q2.08 ${s*.5} 2.1 ${s*.3}L2.02 ${s*.3}Q1.98 ${s*.45} 1.88 ${s*.55}Z" fill="${I}"/>`;
+    o+=`<path d="M-2.02 ${s*.5}Q-2.12 ${s*.35} -2.13 ${s*.2}L-2.05 ${s*.2}Q-2.03 ${s*.35} -1.96 ${s*.45}Z" fill="${I}"/>`;
   }
-  if(k==='taxi'){o+=rect(-L*.04,-h*.22,L*.08,h*.44,'#fff7c2',`rx="${r3(w*.03)}" stroke="#6b6b6b" stroke-width="${r3(sw*.5)}"`)}
-  // retrovisores
-  const mx=(P.ws[0]*L+L*.02),mw=L*.045,mh=w*.075;
-  for(const s of [-1,1])o+=rect(mx-mw/2,s<0?-h*1.07:h*.96,mw,mh*1.1,shade(body,-.25),`rx="${r3(mh*.4)}"`);
-  // faros y pilotos
-  for(const s of [-1,1]){o+=rect(a-L*.04,s*h*P.nw*.7-w*.065,L*.035,w*.13,'#fff3c4',`rx="${r3(w*.02)}"`);o+=rect(-a,s*h*P.tw*.72-w*.065,L*.03,w*.13,'#d93a2f',`rx="${r3(w*.02)}"`)}
   return o;
 }
-function vanHTML(k,L,w,c,sw){
-  const big=k==='vanl',h=w/2,a=L/2,out=shade(c,-.42),roof=shade(c,.12),bp=bodyPath(L,w,.93,.98,w*.12);
-  let o=`<path d="${bp}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="${r3(w*.1)}" stroke-linejoin="round"/>`;
-  o+=`<path d="${bp}" fill="${c}" stroke="${out}" stroke-width="${r3(sw)}" stroke-linejoin="round"/>`;
-  const x1=(big?.27:.25)*L,x2=(big?.40:.39)*L;
-  o+=glassTrap(x1,h*.74,x2,h*.84);
-  o+=rect(-a+L*.04,-h*.8,x1+a-L*.04-L*.02,h*1.6,roof,`rx="${r3(w*.06)}" stroke="${shade(c,-.18)}" stroke-width="${r3(sw*.6)}"`);
-  const n=big?6:4;for(let i=1;i<n;i++){const x=-a+L*.04+(x1+a-L*.06)*i/n;o+=`<line x1="${r3(x)}" y1="${r3(-h*.76)}" x2="${r3(x)}" y2="${r3(h*.76)}" stroke="rgba(0,0,0,.16)" stroke-width="${r3(sw*.7)}"/>`}
-  o+=`<line x1="${r3(-a+L*.06)}" y1="0" x2="${r3(x1-L*.03)}" y2="0" stroke="rgba(0,0,0,.1)" stroke-width="${r3(sw*.6)}"/>`;
-  for(const s of [-1,1]){o+=rect(x1-L*.035,s<0?-h*1.09:h*.97,L*.05,w*.09,shade(c,-.25),`rx="${r3(w*.03)}"`);o+=rect(a-L*.035,s*h*.7-w*.065,L*.03,w*.13,'#fff3c4');o+=rect(-a,s*h*.74-w*.065,L*.025,w*.13,'#d93a2f')}
-  return o;
-}
-function pickupHTML(L,w,c,sw){
-  const h=w/2,a=L/2,out=shade(c,-.42),bp=bodyPath(L,w,.88,.96,w*.12);
-  let o=`<path d="${bp}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="${r3(w*.1)}" stroke-linejoin="round"/>`;
-  o+=`<path d="${bp}" fill="${c}" stroke="${out}" stroke-width="${r3(sw)}" stroke-linejoin="round"/>`;
-  o+=glassTrap(L*.10,h*.7,L*.20,h*.8)+glassTrap(-L*.02,h*.62,L*.045,h*.66);
-  o+=rect(-L*.02+L*.0,-h*.86,L*.12,h*.17,GD)+rect(-L*.02,h*.69,L*.12,h*.17,GD);
-  o+=rect(L*.045,-h*.66,L*.055,h*1.32,shade(c,.14),`rx="${r3(w*.05)}"`);
-  o+=rect(-a+L*.025,-h*.82,L*.5-L*.025+(-L*.05),h*1.64,shade(c,-.5),`rx="${r3(w*.04)}" stroke="${shade(c,-.2)}" stroke-width="${r3(w*.05)}"`);
-  o+=`<line x1="${r3(L*.28)}" y1="0" x2="${r3(a-L*.05)}" y2="0" stroke="rgba(0,0,0,.14)" stroke-width="${r3(sw*.7)}"/>`;
-  for(const s of [-1,1]){o+=rect(L*.115,s<0?-h*1.07:h*.96,L*.04,w*.08,shade(c,-.25));o+=rect(a-L*.03,s*h*.66-w*.06,L*.03,w*.12,'#fff3c4');o+=rect(-a,s*h*.8-w*.06,L*.02,w*.12,'#d93a2f')}
-  return o;
-}
-function truckHTML(k,L,w,c,sw){
-  const h=w/2,a=L/2,art=k==='artic',cab0=art?.30:.20,cab=art?.30:.23,out=shade(c,-.42);
-  let o='';
-  const boxEnd=(art?.25:.18)*L;
-  o+=`<rect x="${r3(-a)}" y="${r3(-h*.99)}" width="${r3(boxEnd+a)}" height="${r3(w*.99)}" rx="${r3(w*.05)}" fill="none" stroke="rgba(0,0,0,.2)" stroke-width="${r3(w*.08)}"/>`;
-  o+=`<rect x="${r3(-a)}" y="${r3(-h*.99)}" width="${r3(boxEnd+a)}" height="${r3(w*.99)}" rx="${r3(w*.05)}" fill="#e9edf0" stroke="#7d8892" stroke-width="${r3(sw)}"/>`;
-  const nb=art?10:6;for(let i=1;i<nb;i++){const x=-a+(boxEnd+a)*i/nb;o+=`<line x1="${r3(x)}" y1="${r3(-h*.93)}" x2="${r3(x)}" y2="${r3(h*.93)}" stroke="#c4ccd2" stroke-width="${r3(sw*.7)}"/>`}
-  o+=rect(-a+L*.01,-h*.2,boxEnd+a-L*.02,h*.4,'rgba(0,0,0,.05)');
-  // cabina
-  const cx0=(art?.27:.205)*L,cw=a-cx0,bpx=`M${pt(cx0+w*.1,-h*.93)}L${pt(a-w*.2,-h*.93)}Q${pt(a,-h*.93)} ${pt(a,-h*.7)}L${pt(a,h*.7)}Q${pt(a,h*.93)} ${pt(a-w*.2,h*.93)}L${pt(cx0+w*.1,h*.93)}Q${pt(cx0,h*.93)} ${pt(cx0,h*.8)}L${pt(cx0,-h*.8)}Q${pt(cx0,-h*.93)} ${pt(cx0+w*.1,-h*.93)}Z`;
-  o+=`<path d="${bpx}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="${r3(w*.08)}" stroke-linejoin="round"/><path d="${bpx}" fill="${c}" stroke="${out}" stroke-width="${r3(sw)}" stroke-linejoin="round"/>`;
-  o+=glassTrap(cx0+cw*.50,h*.74,cx0+cw*.80,h*.82);
-  o+=rect(cx0+cw*.08,-h*.7,cw*.40,h*1.4,shade(c,.14),`rx="${r3(w*.06)}"`);
-  for(const s of [-1,1]){o+=rect(cx0+cw*.56,s<0?-h*1.12:h*.97,cw*.16,w*.075,'#2b2f34',`rx="${r3(w*.02)}"`);o+=rect(a-L*.012,s*h*.62-w*.06,L*.012,w*.12,'#fff3c4');o+=rect(-a,s*h*.8-w*.06,L*.01,w*.12,'#d93a2f')}
-  if(art)o+=rect(cx0-L*.03,-h*.14,L*.035,h*.28,'#555');
-  return o;
-}
-function busHTML(L,w,c,sw){
-  const h=w/2,a=L/2,out=shade(c,-.42),bp=bodyPath(L,w,.96,.98,w*.14);
-  let o=`<path d="${bp}" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="${r3(w*.08)}" stroke-linejoin="round"/>`;
-  o+=`<path d="${bp}" fill="${c}" stroke="${out}" stroke-width="${r3(sw)}" stroke-linejoin="round"/>`;
-  o+=glassTrap(L*.43,h*.84,L*.485,h*.92);
-  o+=rect(-a+L*.03,-h*.9,L*.9,h*.16,GD)+rect(-a+L*.03,h*.74,L*.9,h*.16,GD);
-  o+=rect(-a+L*.03,-h*.68,L*.88,h*1.36,shade(c,.14),`rx="${r3(w*.06)}"`);
-  for(const x of [-.30,-.04,.22])o+=rect(L*x-L*.045,-h*.42,L*.09,h*.84,shade(c,-.15),`rx="${r3(w*.04)}"`);
-  for(const s of [-1,1]){o+=rect(L*.4,s<0?-h*1.1:h*.97,L*.03,w*.07,'#2b2f34');o+=rect(a-L*.012,s*h*.7-w*.06,L*.012,w*.12,'#fff3c4');o+=rect(-a,s*h*.75-w*.06,L*.01,w*.12,'#d93a2f')}
-  return o;
-}
-function twoWheelHTML(k,L,w,c,sw){
-  const h=w/2,a=L/2,dk='#2b2f34',jk='#3b4350';
-  let o='';
-  if(k==='moto'){
-    o+=rect(L*.26,-w*.06,L*.24,w*.12,dk,`rx="${r3(w*.05)}"`)+rect(-a,-w*.09,L*.26,w*.18,dk,`rx="${r3(w*.05)}"`);
-    o+=`<line x1="${r3(L*.26)}" y1="0" x2="${r3(L*.2)}" y2="0" stroke="#888" stroke-width="${r3(w*.07)}"/>`;
-    o+=rect(L*.17,-h*1.0,L*.04,w*1.0,dk,`rx="${r3(w*.02)}"`);
-    o+=`<ellipse cx="${r3(L*.04)}" cy="0" rx="${r3(L*.24)}" ry="${r3(w*.19)}" fill="${c}" stroke="${shade(c,-.45)}" stroke-width="${r3(sw*.8)}"/>`;
-    o+=`<ellipse cx="${r3(-L*.2)}" cy="0" rx="${r3(L*.17)}" ry="${r3(w*.15)}" fill="${dk}"/>`;
-    for(const s of [-1,1])o+=`<line x1="${r3(L*.04)}" y1="${r3(s*w*.26)}" x2="${r3(L*.19)}" y2="${r3(s*w*.44)}" stroke="${jk}" stroke-width="${r3(w*.11)}" stroke-linecap="round"/>`;
-    o+=`<ellipse cx="${r3(-L*.04)}" cy="0" rx="${r3(L*.12)}" ry="${r3(w*.3)}" fill="${jk}"/>`;
-    o+=`<circle cx="${r3(L*.06)}" cy="0" r="${r3(w*.15)}" fill="${c}" stroke="${shade(c,-.5)}" stroke-width="${r3(sw*.8)}"/>`;
-  }else if(k==='scooter'){
-    o+=rect(L*.30,-w*.06,L*.20,w*.12,dk,`rx="${r3(w*.05)}"`)+rect(-a+L*.02,-w*.1,L*.2,w*.2,dk,`rx="${r3(w*.05)}"`);
-    o+=`<rect x="${r3(-L*.34)}" y="${r3(-w*.2)}" width="${r3(L*.64)}" height="${r3(w*.4)}" rx="${r3(w*.16)}" fill="${c}" stroke="${shade(c,-.45)}" stroke-width="${r3(sw*.8)}"/>`;
-    o+=`<rect x="${r3(L*.16)}" y="${r3(-w*.26)}" width="${r3(L*.14)}" height="${r3(w*.52)}" rx="${r3(w*.1)}" fill="${shade(c,.12)}" stroke="${shade(c,-.45)}" stroke-width="${r3(sw*.8)}"/>`;
-    o+=rect(L*.30,-h*1.0,L*.04,w*1.0,dk,`rx="${r3(w*.02)}"`);
-    for(const s of [-1,1])o+=`<line x1="${r3(-L*.05)}" y1="${r3(s*w*.24)}" x2="${r3(L*.31)}" y2="${r3(s*w*.42)}" stroke="${jk}" stroke-width="${r3(w*.1)}" stroke-linecap="round"/>`;
-    o+=`<ellipse cx="${r3(-L*.1)}" cy="0" rx="${r3(L*.13)}" ry="${r3(w*.3)}" fill="${jk}"/><circle cx="${r3(-L*.03)}" cy="0" r="${r3(w*.15)}" fill="${c}" stroke="${shade(c,-.5)}" stroke-width="${r3(sw*.8)}"/>`;
-  }else{
-    o+=`<ellipse cx="${r3(-L*.34)}" cy="0" rx="${r3(L*.17)}" ry="${r3(w*.07)}" fill="${dk}"/><ellipse cx="${r3(L*.34)}" cy="0" rx="${r3(L*.17)}" ry="${r3(w*.07)}" fill="${dk}"/>`;
-    o+=`<line x1="${r3(-L*.34)}" y1="0" x2="${r3(L*.34)}" y2="0" stroke="#8d96a0" stroke-width="${r3(w*.1)}" stroke-linecap="round"/>`;
-    o+=rect(L*.28,-h*1.0,L*.04,w*1.0,dk,`rx="${r3(w*.02)}"`);
-    for(const s of [-1,1])o+=`<line x1="${r3(L*.0)}" y1="${r3(s*w*.22)}" x2="${r3(L*.29)}" y2="${r3(s*w*.42)}" stroke="${jk}" stroke-width="${r3(w*.1)}" stroke-linecap="round"/>`;
-    o+=`<ellipse cx="${r3(-L*.04)}" cy="0" rx="${r3(L*.13)}" ry="${r3(w*.3)}" fill="${jk}"/><circle cx="${r3(L*.06)}" cy="0" r="${r3(w*.16)}" fill="${c}" stroke="${shade(c,-.5)}" stroke-width="${r3(sw*.8)}"/>`;
+function pickupSvg(st){
+  const {B,I,S,sw}=st;let o='';
+  for(const [x,y] of [[.9,-1.03],[.9,.91],[-1.8,-1.03],[-1.8,.91]])o+=`<rect x="${x}" y="${y}" width=".75" height=".12" rx=".05" fill="${WHL}"/>`;
+  for(const s of [-1,1])o+=`<path d="M1 ${s*.88}L.85 ${s*1.05}L.7 ${s*1.03}L.78 ${s*.88}Z" fill="${B}" stroke="${S}" stroke-width=".03"/>`;
+  o+=`<path d="${carPath(1.218,1.055)}" fill="${B}" stroke="${S}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  o+=`<path d="M1.45 -.62C1.25 -.7 .95 -.76 .65 -.76L-.3 -.74C-.55 -.72 -.7 -.66 -.75 -.55L-.75 .55C-.7 .66 -.55 .72 -.3 .74L.65 .76C.95 .76 1.25 .7 1.45 .62C1.52 .3 1.52 -.3 1.45 -.62Z" fill="${I}"/>`;
+  o+=`<rect x="-.45" y="-.62" width="1.1" height="1.24" rx=".28" fill="${B}"/>`;
+  o+=`<rect x="-2.5" y="-.8" width="1.65" height="1.6" rx=".1" fill="${B==='#fff'?'#cfcfcf':'#2b2b2b'}" stroke="${I}" stroke-width=".05"/>`;
+  o+=`<path d="M1.6 -.3Q2.1 -.28 2.4 -.15M1.6 .3Q2.1 .28 2.4 .15" stroke="${I}" stroke-width=".035" fill="none" stroke-linecap="round"/>`;
+  for(const s of [-1,1]){
+    o+=`<path d="M2.38 ${s*.68}Q2.55 ${s*.55} 2.58 ${s*.33}L2.5 ${s*.33}Q2.46 ${s*.5} 2.35 ${s*.6}Z" fill="${I}"/>`;
+    o+=`<path d="M-2.62 ${s*.6}L-2.62 ${s*.35}L-2.54 ${s*.35}L-2.54 ${s*.6}Z" fill="${I}"/>`;
   }
+  return o;
+}
+function vanSvg(T,st){
+  const {B,I,S,sw}=st,F=T/2,R=-T/2;let o='';
+  const wf=F-1.25,wr=R+.95;
+  for(const x of [wf,wr])for(const y of [-1,.88])o+=`<rect x="${r3(x-.35)}" y="${y}" width=".7" height=".12" rx=".05" fill="${WHL}"/>`;
+  for(const s of [-1,1])o+=`<path d="M${r3(F-1.35)} ${s*.86}L${r3(F-1.5)} ${s*1.03}L${r3(F-1.65)} ${s*1.01}L${r3(F-1.57)} ${s*.86}Z" fill="${B}" stroke="${S}" stroke-width=".03"/>`;
+  o+=`<path d="M${F} 0C${F} -.4 ${F-.1} -.7 ${F-.35} -.8C${F-.55} -.87 ${F-.75} -.925 ${F-1.05} -.925L${R+.35} -.925C${R+.15} -.925 ${R} -.85 ${R} -.65L${R} .65C${R} .85 ${R+.15} .925 ${R+.35} .925L${F-1.05} .925C${F-.75} .925 ${F-.55} .87 ${F-.35} .8C${F-.1} .7 ${F} .4 ${F} 0Z" fill="${B}" stroke="${S}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  o+=`<path d="M${F-1.05} -.68Q${F-.95} 0 ${F-1.05} .68L${F-1.5} .78Q${F-1.58} 0 ${F-1.5} -.78Z" fill="${I}"/>`;
+  const rw=T-1.55-.15;
+  o+=`<rect x="${R+.15}" y="-.8" width="${r3(rw)}" height="1.6" rx=".2" fill="none" stroke="${I}" stroke-width=".05"/>`;
+  for(let i=1;i<=2;i++){const x=R+.15+rw*i/3;o+=`<path d="M${r3(x)} -.75V.75" stroke="${I}" stroke-width=".04"/>`}
+  o+=`<path d="M${F-.9} -.3Q${F-.45} -.28 ${F-.2} -.15M${F-.9} .3Q${F-.45} .28 ${F-.2} .15" stroke="${I}" stroke-width=".035" fill="none" stroke-linecap="round"/>`;
+  for(const s of [-1,1]){
+    o+=`<path d="M${F-.25} ${s*.62}Q${F-.09} ${s*.5} ${F-.07} ${s*.3}L${F-.15} ${s*.3}Q${F-.19} ${s*.45} ${F-.29} ${s*.55}Z" fill="${I}"/>`;
+    o+=`<path d="M${R+.1} ${s*.55}L${R+.1} ${s*.3}L${R+.18} ${s*.3}L${R+.18} ${s*.55}Z" fill="${I}"/>`;
+  }
+  return o;
+}
+function busSvg(st){
+  const {B,I,S,sw}=st;let o='';
+  for(const x of [3.2,-3.1])for(const y of [-1.42,1.22])o+=`<rect x="${x}" y="${y}" width="1" height=".2" rx=".1" fill="${WHL}"/>`;
+  for(const s of [-1,1])o+=`<path d="M5.3 ${s*1.2}L5.55 ${s*1.45}L5.15 ${s*1.5}L5.05 ${s*1.25}Z" fill="${B}" stroke="${S}" stroke-width=".03"/>`;
+  o+=`<path d="M6 0C6 -.7 5.9 -1.05 5.6 -1.2C5.3 -1.3 4.6 -1.3 3.5 -1.3L-5.4 -1.3C-5.8 -1.3 -6 -1.1 -6 -.7L-6 .7C-6 1.1 -5.8 1.3 -5.4 1.3L3.5 1.3C4.6 1.3 5.3 1.3 5.6 1.2C5.9 1.05 6 .7 6 0Z" fill="${B}" stroke="${S}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  o+=`<path d="M5.75 -.95Q5.95 0 5.75 .95L5.1 1.05Q4.95 0 5.1 -1.05Z" fill="${I}"/>`;
+  o+=`<rect x="-5.7" y="-1.05" width="10.4" height="2.1" rx=".35" fill="none" stroke="${I}" stroke-width=".06"/>`;
+  for(const x of [-4.5,-1.6,1.3])o+=`<rect x="${x}" y="-.6" width="2" height="1.2" rx=".2" fill="none" stroke="${I}" stroke-width=".06"/>`;
+  for(const s of [-1,1])o+=`<path d="M5.9 ${s*.95}Q5.98 ${s*.7} 5.95 ${s*.5}L5.85 ${s*.5}Q5.85 ${s*.7} 5.8 ${s*.9}Z" fill="${I}"/>`;
+  return o;
+}
+function truckSvg(T,art,st){
+  const {B,I,S,sw}=st,F=T/2,R=-T/2,cl=art?2.6:2.25,cx=F-cl,bx=cx-.25;let o='';
+  const wh=art?[F-1,cx-.3,R+1.2,R+2.3,R+3.4]:[F-1.25,R+1.3,R+2.4];
+  for(const x of wh)for(const y of [-1.4,1.2])o+=`<rect x="${r3(x-.5)}" y="${y}" width="1" height=".2" rx=".1" fill="${WHL}"/>`;
+  for(const s of [-1,1])o+=`<path d="M${F-.75} ${s*1.15}L${F-.6} ${s*1.42}L${F-.95} ${s*1.4}L${F-1} ${s*1.15}Z" fill="${B==='#fff'?'#fff':B}" stroke="${S}" stroke-width=".03"/>`;
+  const bf=B==='#fff'?'#f4f4f4':'#e8e8e8',bs=B==='#fff'?'#111':'#fff';
+  o+=`<rect x="${R}" y="-1.25" width="${r3(bx-R)}" height="2.5" rx=".2" fill="${bf}" stroke="${B==='#fff'?'#111':'#111'}" stroke-width=".09"/>`;
+  for(let x=R+1.2;x<bx-.6;x+=1.2)o+=`<path d="M${r3(x)} -1.1V1.1" stroke="#111" stroke-width=".05"/>`;
+  o+=`<rect x="${r3(bx)}" y="-.7" width=".25" height="1.4" fill="#555"/>`;
+  o+=`<path d="M${F} 0C${F} -.55 ${F-.05} -.95 ${F-.35} -1.15C${F-.65} -1.28 ${F-1.45} -1.25 ${cx} -1.25L${cx} 1.25C${F-1.45} 1.25 ${F-.65} 1.28 ${F-.35} 1.15C${F-.05} .95 ${F} .55 ${F} 0Z" fill="${B}" stroke="${S}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+  o+=`<path d="M${F-.1} -.75Q${F-.0} 0 ${F-.1} .75L${F-.6} .9Q${F-.7} 0 ${F-.6} -.9Z" fill="${I}"/>`;
+  o+=`<rect x="${r3(cx+.15)}" y="-.95" width="${r3(cl-1.55)}" height="1.9" rx=".2" fill="none" stroke="${I}" stroke-width=".05"/>`;
+  for(const s of [-1,1]){
+    o+=`<path d="M${F-.75} ${s*1.15}L${F-.6} ${s*1.42}L${F-.95} ${s*1.4}L${F-1} ${s*1.15}Z" fill="${B}" stroke="${S}" stroke-width=".03"/>`;
+    o+=`<path d="M${F-.13} ${s*.95}Q${F-.03} ${s*.8} ${F-.03} ${s*.6}L${F-.11} ${s*.6}Q${F-.13} ${s*.75} ${F-.17} ${s*.88}Z" fill="${I}"/>`;
+  }
+  return o;
+}
+function rider(st,x,rx,ry,hx,hr,ax,bx,by){
+  const {B,I,S}=st;
+  return `<path d="M${x+.05} ${-ry+.04}L${ax} ${-by}M${x+.05} ${ry-.04}L${ax} ${by}" stroke="#333" stroke-width="${r3(rx*.7)}" stroke-linecap="round" fill="none"/><ellipse cx="${x}" cy="0" rx="${rx}" ry="${ry}" fill="#333" stroke="#fff" stroke-width=".03"/><circle cx="${hx}" cy="0" r="${hr}" fill="${B}" stroke="${B==='#fff'?'#111':'#fff'}" stroke-width=".035"/>`;
+}
+function motoSvg(scoot,st){
+  const {B,I,S}=st;let o='';
+  o+=`<rect x="-1.05" y="-.07" width=".55" height=".14" rx=".07" fill="#111" stroke="#fff" stroke-width=".02"/><rect x=".5" y="-.06" width=".55" height=".12" rx=".06" fill="#111" stroke="#fff" stroke-width=".02"/>`;
+  o+=`<path d=".55 0L.3 0" stroke="#111" stroke-width=".08" fill="none"/>`;
+  if(scoot)o+=`<rect x="-.25" y="-.2" width=".6" height=".4" rx=".14" fill="${B}" stroke="${S}" stroke-width=".04"/>`;
+  o+=`<path d="M.8 0C.75 -.1 .55 -.15 .3 -.17L.05 -.2L-.3 -.16C-.55 -.14 -.72 -.1 -.85 0C-.72 .1 -.55 .14 -.3 .16L.05 .2L.3 .17C.55 .15 .75 .1 .8 0Z" fill="${B}" stroke="${S}" stroke-width=".04"/>`;
+  o+=`<path d="M.72 0Q.65 -.07 .5 -.09M.72 0Q.65 .07 .5 .09" stroke="${I}" stroke-width=".03" fill="none" stroke-linecap="round"/>`;
+  o+=`<path d="M.3 -.38L.3 .38" stroke="#111" stroke-width=".06" stroke-linecap="round"/><path d="M.3 -.38L.4 -.46M.3 .38L.4 .46" stroke="#111" stroke-width=".04" stroke-linecap="round"/>`;
+  o+=rider(st,-.12,.16,.3,0,.16,.3,.36,.36);
+  o+=`<path d=".1 -.09Q.16 0 .1 .09" stroke="${B==='#fff'?'#111':'#fff'}" stroke-width=".04" fill="none" stroke-linecap="round"/>`;
+  return o;
+}
+function bikeSvg(st){
+  const {B,I,S}=st;let o='';
+  o+=`<ellipse cx="-.62" cy="0" rx=".3" ry=".05" fill="#111" stroke="#fff" stroke-width=".02"/><ellipse cx=".62" cy="0" rx=".3" ry=".05" fill="#111" stroke="#fff" stroke-width=".02"/>`;
+  o+=`<path d="M-.62 0L.1 0L.55 0" stroke="${S}" stroke-width=".11" stroke-linecap="round" fill="none"/><path d="M-.62 0L.1 0L.55 0" stroke="${B}" stroke-width=".06" stroke-linecap="round" fill="none"/>`;
+  o+=`<path d="M.55 -.32L.55 .32" stroke="#111" stroke-width=".05" stroke-linecap="round"/>`;
+  o+=rider(st,-.05,.13,.25,.08,.13,.55,.3,.3);
+  return o;
+}
+function kickSvg(st){
+  const {B,I,S}=st;let o='';
+  o+=`<rect x="-.58" y="-.06" width=".22" height=".12" rx=".05" fill="#111" stroke="#fff" stroke-width=".02"/><rect x=".4" y="-.05" width=".18" height=".1" rx=".04" fill="#111" stroke="#fff" stroke-width=".02"/>`;
+  o+=`<path d="M-.4 -.1Q-.4 -.14 -.34 -.14L.28 -.14Q.36 -.14 .36 -.06L.36 .06Q.36 .14 .28 .14L-.34 .14Q-.4 .14 -.4 .1Z" fill="${B}" stroke="${S}" stroke-width=".04"/>`;
+  o+=`<path d="M.3 -.3L.3 .3" stroke="#111" stroke-width=".05" stroke-linecap="round"/>`;
+  o+=rider(st,-.12,.1,.22,-.05,.11,.3,.28,.28);
   return o;
 }
 function vehHTML(it,u){
-  const d=VEH[it.k]||VEH.car,L=d.len*u,w=d.wid*u,c=it.color||UC[0],sw=Math.max(L*0.012,0.0005),k=VEH[it.k]?it.k:'car';
-  if(CAR[k])return carHTML(k,L,w,c,sw);
-  if(k==='van'||k==='vanl')return vanHTML(k,L,w,c,sw);
-  if(k==='pickup')return pickupHTML(L,w,c,sw);
-  if(k==='truck'||k==='artic')return truckHTML(k,L,w,c,sw);
-  if(k==='bus')return busHTML(L,w,c,sw);
-  if(k==='moto'||k==='scooter'||k==='bike')return twoWheelHTML(k,L,w,c,sw);
-  // peatón
-  return `<ellipse cx="0" cy="0" rx="${r3(L*.2)}" ry="${r3(w*.46)}" fill="${c}" stroke="${shade(c,-.45)}" stroke-width="${r3(sw*1.4)}"/><circle cx="${r3(L*.03)}" cy="0" r="${r3(w*.21)}" fill="#3a2a20" stroke="${shade('#3a2a20',.3)}" stroke-width="${r3(sw)}"/>`;
+  const d=VEH[it.k]||VEH.car,L=d.len*u,w=d.wid*u,c=it.color||UC[0],k=VEH[it.k]?it.k:'car',st=vstyle(c);
+  let g,Ld,wd;
+  if(CAR[k]){g=carSvg(k,st);Ld=4.35;wd=1.8}
+  else if(k==='pickup'){g=pickupSvg(st);Ld=5.3;wd=1.9}
+  else if(k==='van'||k==='vanl'){g=vanSvg(d.len,st);Ld=d.len;wd=1.85}
+  else if(k==='truck'||k==='artic'){g=truckSvg(d.len,k==='artic',st);Ld=d.len;wd=2.5}
+  else if(k==='bus'){g=busSvg(st);Ld=12;wd=2.55}
+  else if(k==='moto'||k==='scooter'){g=motoSvg(k==='scooter',st);Ld=2.1;wd=.8}
+  else if(k==='bike'){g=bikeSvg(st);Ld=1.84;wd=.6}
+  else if(k==='kick'){g=kickSvg(st);Ld=1.16;wd=.55}
+  else return `<ellipse cx="0" cy="0" rx="${r3(L*.2)}" ry="${r3(w*.46)}" fill="#333" stroke="#fff" stroke-width="${r3(w*.05)}"/><circle cx="${r3(L*.03)}" cy="0" r="${r3(w*.21)}" fill="${st.B}" stroke="${st.B==='#fff'?'#111':'#fff'}" stroke-width="${r3(w*.04)}"/>`;
+  return `<g transform="scale(${r3(L/Ld)} ${r3(w/wd)})">${g}</g>`;
 }
 function octa(R){let p='';for(let i=0;i<8;i++){const a=(i*45+22.5)*Math.PI/180;p+=`${f2(Math.cos(a)*R)},${f2(Math.sin(a)*R)} `}return p}
 function signHTML(it){
@@ -911,8 +935,9 @@ function itemHTML(it){
   switch(it.t){
     case 'veh':{
       tr=xf(it);inner=vehHTML(it,u);
-      const d=VEH[it.k]||VEH.car,w=d.wid*u,fs=Math.max(w*(it.k==='ped'?.9:.4),0.1);
-      if(it.label)inner+=`<g transform="rotate(${f2(-(it.rot||0))})"><text text-anchor="middle" dominant-baseline="central" font-size="${f2(['moto','bike','scooter'].includes(it.k)?fs*.9:fs)}" font-weight="800" fill="#fff" stroke="#000" stroke-width="${f2(fs*.18)}" paint-order="stroke" font-family="Arial,sans-serif" ${['moto','bike','scooter'].includes(it.k)?`y="${f2(-d.wid*u*.9)}"`:''}>${esc(it.label)}</text></g>`;
+      const d=VEH[it.k]||VEH.car,w=d.wid*u,two=['moto','bike','scooter','kick'].includes(it.k),sc=it.s||1;
+      const fsA=it.k==='ped'?Math.max(w*sc*.9,0.1):Math.max(w*sc*.42,(two?.85:.72)*u,two?20:0),fs=fsA/sc;
+      if(it.label)inner+=`<g transform="rotate(${f2(-(it.rot||0))})"><text text-anchor="middle" dominant-baseline="central" font-size="${f2(fs)}" font-weight="800" fill="#fff" stroke="#000" stroke-width="${f2(fs*.2)}" paint-order="stroke" font-family="Arial,sans-serif" ${two?`y="${f2(-(w*sc/2+.6*u)/sc)}"`:''}>${esc(it.label)}</text></g>`;
       break}
     case 'sign':tr=xf(it);inner=signHTML(it);break;
     case 'mark':tr=xf(it);inner=markHTML(it,u);break;
@@ -1002,8 +1027,8 @@ const TOOLS=[['select','✥','Mover'],['arrow','→','Flecha'],['freearrow','↝
 function buildTools(){
   $('#tools').innerHTML=TOOLS.map(([k,ic,n])=>`<button data-t="${k}" title="${n}" class="${tool===k?'on':''}"><span class="ic">${ic}</span><span class="tx"> ${n}</span></button>`).join('')+
     `<button data-a="undo" title="Deshacer">↶</button><button data-a="redo" title="Rehacer">↷</button><button data-a="fit">Encuadrar</button>`;
-  $$('#tools [data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
-  $$('#tools [data-a]').forEach(b=>b.onclick=()=>({undo,redo,fit:fitView}[b.dataset.a])());
+  $$('#tools [data-t]').forEach(b=>tap(b,()=>setTool(b.dataset.t)));
+  $$('#tools [data-a]').forEach(b=>tap(b,()=>({undo,redo,fit:fitView}[b.dataset.a])()));
 }
 function setTool(t){tool=t;if(t!=='select')select(null);buildTools()}
 let curTab='veh';
@@ -1017,7 +1042,7 @@ function buildPalette(){
     try{inner=itemHTML(it).replace(/ data-id="[^"]*"/,'')}finally{S.mpp=old}
     return `<button class="pi" data-k="${k}" title="${esc(d.n+(d.ex?' · '+d.ex:''))}"><svg viewBox="${d.vb||'-30 -30 60 60'}" preserveAspectRatio="xMidYMid meet">${inner}</svg>${d.n}</button>`;
   }).join('');
-  $$('#palItems .pi').forEach(b=>b.onclick=()=>addItem(curTab,b.dataset.k));
+  $$('#palItems .pi').forEach(b=>tap(b,()=>addItem(curTab,b.dataset.k)));
 }
 function nextLabel(p){
   const used=new Set(S.items.filter(i=>i.t==='veh'&&i.label&&i.label[0]===p).map(i=>+i.label.slice(1)));
@@ -1058,7 +1083,7 @@ function zoomBy(f,cx,cy){
   const p1=toSvgXY(cx,cy);view.x+=p0.x-p1.x;view.y+=p0.y-p1.y;applyView();
 }
 svg.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY>0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
-$$('#zoomBtns [data-z]').forEach(b=>b.onclick=()=>{const z=b.dataset.z;if(z==='fit')fitView();else zoomBy(z==='in'?1/1.4:1.4)});
+$$('#zoomBtns [data-z]').forEach(b=>tap(b,()=>{const z=b.dataset.z;if(z==='fit')fitView();else zoomBy(z==='in'?1/1.4:1.4)}));
 // evitar zoom/scroll de la página en iOS y Android
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
 document.addEventListener('touchmove',e=>{if(e.target.closest&&e.target.closest('#stage'))e.preventDefault()},{passive:false});
@@ -1175,7 +1200,7 @@ function editLabel(){
   else if(it.t==='dim'){const v=prompt('Medida (déjalo vacío para usar la medida del mapa). Ej.: 3,40 m',it.label||'');if(v!==null){pushUndo();it.label=v.trim();refresh(it);touch()}}
   else toast('Este elemento no tiene etiqueta');
 }
-$$('#selbar [data-a]').forEach(b=>b.onclick=()=>{
+$$('#selbar [data-a]').forEach(b=>tap(b,()=>{
   const it=sel();if(!it)return;const a=b.dataset.a;
   if(a==='label'){editLabel();return}
   pushUndo();
@@ -1194,7 +1219,7 @@ $$('#selbar [data-a]').forEach(b=>b.onclick=()=>{
   }
   else if(a==='del'){S.items=S.items.filter(i=>i.id!==it.id);selId=null;renderAll();touch();return}
   refresh(it);drawUI();touch();
-});
+}));
 document.addEventListener('keydown',e=>{
   if(!$('#sDraw').classList.contains('on')||/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();e.shiftKey?redo():undo()}
@@ -1208,7 +1233,7 @@ function openData(){
   $('#fUnidad').value=m.unidad||'';$('#fFecha').value=m.fecha||'';$('#fLugar').value=m.lugar||'';
   $('#fDil').value=m.dil||'';$('#fAgente').value=m.agente||'';$('#fObs').value=m.obs||'';
   const us=sortUnits();
-  $('#legendList').innerHTML=us.length?us.map(i=>`<div style="margin:6px 0"><b style="color:${i.color}">${esc(i.label||'·')}</b> <small style="color:#888">${VEH[i.k].n}</small><input data-lg="${i.id}" value="${esc(i.desc||'')}" placeholder="Marca, modelo, matrícula, conductor…"></div>`).join(''):'<p class="hint" style="padding:0">Añade unidades en el dibujo y aquí podrás describirlas.</p>';
+  $('#legendList').innerHTML=us.length?us.map(i=>`<div style="margin:6px 0"><b>${esc(i.label||'·')}</b> <small style="color:#888">${VEH[i.k].n}</small><input data-lg="${i.id}" value="${esc(i.desc||'')}" placeholder="Marca, modelo, matrícula, conductor…"></div>`).join(''):'<p class="hint" style="padding:0">Añade unidades en el dibujo y aquí podrás describirlas.</p>';
   $$('#legendList input').forEach(inp=>inp.oninput=()=>{const it=S.items.find(i=>i.id===inp.dataset.lg);if(it){it.desc=inp.value;touch()}});
   $('#mData').classList.add('on');
 }
@@ -1332,8 +1357,8 @@ function loadSketch(s){
 }
 $$('[data-act="saved"]').forEach(b=>b.onclick=openSaved);
 $('#bOpts').onclick=()=>$('#sMap').classList.toggle('opts');
-$('#bAdd').onclick=()=>$('#pal').classList.toggle('open');
-$('#palClose').onclick=()=>$('#pal').classList.remove('open');
+tap($('#bAdd'),()=>$('#pal').classList.toggle('open'));
+tap($('#palClose'),()=>$('#pal').classList.remove('open'));
 function askNew(){
   if(!confirm('¿Empezar un croquis nuevo? El actual queda en Guardados.'))return;
   idb.put(JSON.parse(JSON.stringify(S))).catch(()=>{});
