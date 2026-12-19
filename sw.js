@@ -1,5 +1,5 @@
 // Croquis · service worker. Cambia VERSION en cada actualización para avisar a los usuarios.
-const VERSION = '1.0.6';
+const VERSION = '1.0.7';
 const CACHE = 'croquis-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
