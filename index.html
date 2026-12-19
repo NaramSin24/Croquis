@@ -24,6 +24,8 @@ button{font:inherit;color:inherit;background:#1b1b1b;border:1px solid #333;borde
 button:active{background:#2a2a2a}
 button.pri{background:#ff8a00;color:#000;border-color:#ff8a00;font-weight:700}
 button.on{border-color:#ff8a00;color:#ff8a00}
+a.dilbtn{background:#ff8a00;color:#000;border:1px solid #ff8a00;border-radius:10px;padding:8px 12px;font-weight:700;text-decoration:none;font-size:14px;white-space:nowrap}
+#nav a.navx{text-decoration:none;text-align:center;font-weight:600;color:#ff8a00}
 button.sm{padding:6px 10px;font-size:13px}
 input,textarea,select{font:inherit;color:#f2f2f2;background:#111;border:1px solid #333;border-radius:10px;padding:9px 10px;width:100%;-webkit-user-select:text;user-select:text}
 textarea{min-height:90px;resize:vertical}
@@ -144,6 +146,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
     <h1>CRO<b>QUIS</b></h1>
     <button class="sm" data-act="saved">Guardados</button>
     <button class="sm" data-act="new">Nuevo</button>
+    <a class="sm dilbtn" href="https://naramsin24.github.io/Diligencias/?nueva=vial" target="_blank" rel="noopener">📝 Diligencia</a>
   </div>
 
   <!-- 1. MAPA -->
@@ -211,6 +214,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
     <button data-s="mPdf"><i>4 · </i>PDF</button>
     <button class="navx" data-act="saved">Guardados</button>
     <button class="navx" data-act="new">Nuevo</button>
+    <a class="navx dilbtn" href="https://naramsin24.github.io/Diligencias/?nueva=vial" target="_blank" rel="noopener">📝 Diligencia</a>
   </nav>
 </div>
 
@@ -238,6 +242,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
     <button class="pri" id="bShare" style="flex:1">Compartir / enviar</button>
     <button id="bDown" style="flex:1">Descargar</button>
   </div>
+  <a class="dilbtn" href="https://naramsin24.github.io/Diligencias/?nueva=vial" target="_blank" rel="noopener" style="display:flex;margin-top:10px;min-height:48px;align-items:center;justify-content:center">📝 Hacer diligencia por siniestro vial</a>
   <p class="hint" style="padding:8px 0 0">Envíalo a tu correo y lo imprimes desde el ordenador del trabajo.</p>
 </div></div>
 
@@ -256,7 +261,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.15';
+const VERSION='1.0.16';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
 function tap(el,fn){
