@@ -241,7 +241,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.4';
+const VERSION='1.0.5';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
@@ -414,23 +414,23 @@ $('#bUse').onclick=useView;
 
 /* ===================== DIBUJO · biblioteca ===================== */
 const VEH={
-  mini:{n:'Utilitario',ex:'Ibiza, Clio, Corsa, Sandero',len:4.05,wid:1.78,p:'V',min:96},
-  car:{n:'Compacto',ex:'León, Golf, Corolla, Focus',len:4.35,wid:1.8,p:'V',min:100},
-  sedan:{n:'Berlina',ex:'Passat, Octavia, Mazda6',len:4.8,wid:1.85,p:'V',min:108},
-  suv:{n:'SUV',ex:'Qashqai, Arona, Duster, T-Roc',len:4.4,wid:1.84,p:'V',min:102},
-  suvl:{n:'SUV grande',ex:'Tucson, Kuga, Sportage, 3008',len:4.6,wid:1.9,p:'V',min:108},
-  mpv:{n:'Monovolumen',ex:'Scénic, Touran, Ceed SW',len:4.5,wid:1.85,p:'V',min:104},
-  pickup:{n:'Pickup',ex:'Hilux, Ranger',len:5.3,wid:1.9,p:'V',min:114},
-  van:{n:'Furgoneta',ex:'Berlingo, Kangoo, Partner',len:4.5,wid:1.85,p:'V',min:104},
-  vanl:{n:'Furgón grande',ex:'Transit, Sprinter, Ducato',len:5.9,wid:2.05,p:'V',min:124},
-  truck:{n:'Camión',ex:'Camión rígido',len:9.5,wid:2.5,p:'V',min:140},
-  artic:{n:'Tráiler',ex:'Tractora y semirremolque',len:16.5,wid:2.55,p:'V',min:210},
-  bus:{n:'Autobús',ex:'Autobús urbano / EMT',len:12,wid:2.55,p:'V',min:150},
-  police:{n:'Patrulla',ex:'Vehículo policial',len:4.6,wid:1.85,p:'V',min:102},
-  taxi:{n:'Taxi',ex:'Berlina taxi',len:4.7,wid:1.82,p:'V',min:104},
-  moto:{n:'Moto',ex:'Motocicleta',len:2.1,wid:0.8,p:'V',min:80},
-  scooter:{n:'Scooter',ex:'Ciclomotor / scooter',len:1.9,wid:0.75,p:'V',min:76},
-  bike:{n:'Bici / VMP',ex:'Bicicleta, patinete',len:1.8,wid:0.6,p:'V',min:72},
+  mini:{n:'Utilitario',ex:'Ibiza, Clio, Corsa, Sandero',len:4.05,wid:1.78,p:'U',min:96},
+  car:{n:'Compacto',ex:'León, Golf, Corolla, Focus',len:4.35,wid:1.8,p:'U',min:100},
+  sedan:{n:'Berlina',ex:'Passat, Octavia, Mazda6',len:4.8,wid:1.85,p:'U',min:108},
+  suv:{n:'SUV',ex:'Qashqai, Arona, Duster, T-Roc',len:4.4,wid:1.84,p:'U',min:102},
+  suvl:{n:'SUV grande',ex:'Tucson, Kuga, Sportage, 3008',len:4.6,wid:1.9,p:'U',min:108},
+  mpv:{n:'Monovolumen',ex:'Scénic, Touran, Ceed SW',len:4.5,wid:1.85,p:'U',min:104},
+  pickup:{n:'Pickup',ex:'Hilux, Ranger',len:5.3,wid:1.9,p:'U',min:114},
+  van:{n:'Furgoneta',ex:'Berlingo, Kangoo, Partner',len:4.5,wid:1.85,p:'U',min:104},
+  vanl:{n:'Furgón grande',ex:'Transit, Sprinter, Ducato',len:5.9,wid:2.05,p:'U',min:124},
+  truck:{n:'Camión',ex:'Camión rígido',len:9.5,wid:2.5,p:'U',min:140},
+  artic:{n:'Tráiler',ex:'Tractora y semirremolque',len:16.5,wid:2.55,p:'U',min:210},
+  bus:{n:'Autobús',ex:'Autobús urbano / EMT',len:12,wid:2.55,p:'U',min:150},
+  police:{n:'Patrulla',ex:'Vehículo policial',len:4.6,wid:1.85,p:'U',min:102},
+  taxi:{n:'Taxi',ex:'Berlina taxi',len:4.7,wid:1.82,p:'U',min:104},
+  moto:{n:'Moto',ex:'Motocicleta',len:2.1,wid:0.8,p:'U',min:80},
+  scooter:{n:'Scooter',ex:'Ciclomotor / scooter',len:1.9,wid:0.75,p:'U',min:76},
+  bike:{n:'Bici / VMP',ex:'Bicicleta, patinete',len:1.8,wid:0.6,p:'U',min:72},
   ped:{n:'Peatón',ex:'Peatón',len:0.8,wid:0.8,p:'P',min:48}
 };
 for(const k in VEH){const d=VEH[k];d.vb=`${-(d.len/2+.35)} ${-(d.wid/2+.35)} ${d.len+.7} ${d.wid+.7}`}
