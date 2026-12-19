@@ -36,6 +36,15 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 #upd{display:none;background:#ff8a00;color:#000;padding:8px 12px;font-weight:700;align-items:center;gap:10px}
 #upd button{margin-left:auto;background:#000;color:#ff8a00;border-color:#000}
 /* mapa */
+.qcol{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;gap:6px}
+.qcol input{width:100%}
+#sug{display:none;position:absolute;left:0;right:0;top:100%;margin-top:2px;z-index:1200;background:#0c0c0c;border:1px solid #ff8a00;border-radius:10px;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 12px 26px #000a}
+#sug.on{display:block}
+#sug button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #222;border-radius:0;padding:11px 12px;min-height:46px;color:#eee;font-size:16px}
+#sug button:last-child{border:0}
+#sug button:active,#sug button:hover{background:#1d1d1d}
+#sug .tip{color:#999;font-size:13px;font-weight:600;flex:none;min-width:34px}
+#sug mark{background:none;color:#ff8a00;font-weight:700}
 .row{display:flex;gap:8px;padding:8px 12px;align-items:center}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px}
 .chips button{white-space:nowrap}
@@ -115,7 +124,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
   #sMap>.row{position:absolute;z-index:1100;top:6px;left:6px;width:min(420px,calc(100% - 12px));padding:5px;background:rgba(0,0,0,.8);border-radius:12px}
   #sMap>.row button{padding:7px 10px}
   .optsBtn{display:block}
-  #res{position:absolute;z-index:1100;top:56px;left:6px;width:min(420px,calc(100% - 12px));margin:0;max-height:60vh}
+  #res{position:absolute;z-index:1100;top:104px;left:6px;width:min(420px,calc(100% - 12px));margin:0;max-height:60vh}
   #mapOpts{display:none;position:absolute;z-index:1100;top:56px;right:6px;width:270px;background:rgba(0,0,0,.92);border:1px solid #333;border-radius:12px;padding:8px 0 2px}
   #sMap.opts #mapOpts{display:block}
   #mapOpts .chips{flex-wrap:wrap}
@@ -139,7 +148,11 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
   <!-- 1. MAPA -->
   <section class="screen on" id="sMap">
     <div class="row">
-      <input id="q" type="search" placeholder="Calle y número (ej.: Avenida de Francia 30)" autocomplete="off">
+      <div class="qcol">
+        <input id="q" type="search" placeholder="Calle y nº (ej.: Av. França 30)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <input id="q2" type="search" placeholder="Cruce con… (opcional)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <div id="sug"></div>
+      </div>
       <button id="bSearch" class="pri">Buscar</button>
       <button id="bLoc" title="Mi ubicación">📍</button>
       <button id="bOpts" class="optsBtn" title="Capas y formato">⚙</button>
@@ -238,10 +251,11 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 
 <script src="lib/leaflet.js"></script>
 <script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/vias.js"></script>
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.5';
+const VERSION='1.0.6';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
@@ -342,8 +356,132 @@ function updateInfo(){
   const gw=viewMeters();
   $('#mapInfo').textContent=`El marco abarca unos ${Math.round(gw)} m de ancho. Acerca hasta que se vea bien el tramo.`;
 }
+/* ---- Callejero con autocompletado (sin conexión) ---- */
+const TIPO_ALIAS={'C/':'carrer calle c','Av.':'avinguda avenida av avda','Pl.':'placa plaza pl','Pg.':'passeig paseo pg','Gran Via':'gran via','Camí':'cami camino','Camí Vell':'cami camino vell viejo','Camí Nou':'cami camino nou nuevo','Ctra.':'carretera ctra','Ptge.':'passatge pasaje','Senda':'senda','Entrada':'entrada','Trav.':'travessia travesia','Carrera':'carrera','Partida':'partida','Barri':'barri barrio','Grup':'grup grupo'};
+const TIPO_LARGO={'C/':'Carrer de','Av.':'Avinguda de','Pl.':'Plaça de','Pg.':'Passeig de','Gran Via':'Gran Via','Camí':'Camí de','Camí Vell':'Camí Vell de','Camí Nou':'Camí Nou de','Ctra.':'Carretera','Ptge.':'Passatge de','Senda':'Senda','Entrada':'Entrada','Trav.':'Travessia','Carrera':'Carrera','Partida':'Partida','Barri':'Barri','Grup':'Grup'};
+const ENLACES=new Set(['de','del','dels','d','la','les','l','els','el','las','los']);
+const nk=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/·/g,'').replace(/[^a-z0-9ñ]+/g,' ').replace(/([a-z])\1/g,'$1').replace(/\s+/g,' ').trim();
+let IDX=null;
+function idx(){
+  if(!IDX&&typeof VIAS!=='undefined')IDX=VIAS.map((v,i)=>({i,t:v[0],n:v[1],c:(v[0]?v[0]+' ':'')+v[1],nw:nk(v[1]).split(' '),tw:(TIPO_ALIAS[v[0]]||'').split(' ').filter(Boolean)}));
+  return IDX||[];
+}
+function buscarVias(q,max){
+  let tk=nk(q).split(' ').filter(Boolean);const sin=tk.filter(t=>!ENLACES.has(t));if(sin.length)tk=sin;if(!tk.length)return[];
+  const out=[];
+  for(const v of idx()){let ok=true,primera=false,soloTipo=true;
+    for(const t of tk){const e=v.nw.findIndex(w=>w.startsWith(t));
+      if(e>=0){soloTipo=false;if(e===0)primera=true}else if(!v.tw.some(w=>w.startsWith(t))){ok=false;break}}
+    if(ok&&!soloTipo)out.push([primera?0:1,v.n.length,v])}
+  out.sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2].n.localeCompare(b[2].n,'es'));
+  return out.slice(0,max).map(x=>x[2]);
+}
+function marcar(nombre,q){
+  const tk=nk(q).split(' ').filter(t=>t&&!ENLACES.has(t));
+  return nombre.split(' ').map(w=>{const k=nk(w);const t=tk.find(t=>k&&k.startsWith(t));if(!t)return esc(w);
+    const n=Math.min(w.length,t.length);return '<mark>'+esc(w.slice(0,n))+'</mark>'+esc(w.slice(n))}).join(' ');
+}
+const splitPortal=v=>{const m=String(v).trim().match(/^(.*?)[\s,]+(\d{1,3})\s*$/);return m?{txt:m[1],portal:m[2]}:{txt:String(v).trim(),portal:''}};
+let sugFor=null;
+function sugerir(inp){
+  const box=$('#sug');sugFor=inp;delete inp.dataset.vid;
+  const {txt}=splitPortal(inp.value);
+  if(nk(txt).replace(/ /g,'').length<2){box.classList.remove('on');return}
+  const r=buscarVias(txt,10);
+  if(!r.length){box.classList.remove('on');return}
+  box.style.top=(inp.offsetTop+inp.offsetHeight)+'px';
+  box.innerHTML=r.map(v=>`<button type="button" data-i="${v.i}"><span class="tip">${esc(v.t||'')}</span><span>${marcar(v.n,txt)}</span></button>`).join('');
+  box.scrollTop=0;box.classList.add('on');
+}
+function elegirVia(inp,i){
+  const v=idx()[i],{portal}=splitPortal(inp.value);
+  inp.value=v.c+(portal&&inp.id==='q'?' '+portal:'');inp.dataset.vid=i;
+  $('#sug').classList.remove('on');
+}
+['#q','#q2'].forEach(id=>{const el=$(id);
+  el.addEventListener('input',()=>sugerir(el));
+  el.addEventListener('focus',()=>{if(el.value)sugerir(el)});
+  el.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==el&&sugFor===el)$('#sug').classList.remove('on')},250));
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const sb=$('#sug');
+    if(sb.classList.contains('on')&&sugFor===el&&!el.dataset.vid){const b=sb.querySelector('button');if(b)elegirVia(el,+b.dataset.i)}
+    el.blur();search()}});
+});
+$('#sug').addEventListener('mousedown',e=>e.preventDefault());
+$('#sug').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!sugFor)return;const el=sugFor;elegirVia(el,+b.dataset.i);
+  if(el.id==='q'&&!$('#q2').value){$('#q2').focus()}else{el.blur();search()}});
+function resolverVia(inp){
+  if(!inp.value.trim())return null;
+  if(inp.dataset.vid)return idx()[+inp.dataset.vid];
+  const {txt}=splitPortal(inp.value);const r=buscarVias(txt,1);return r[0]||null;
+}
+/* ---- Geocodificación de calles (Nominatim) ---- */
+let lastReq=0;
+async function nom(q,extra){
+  const w=1100-(Date.now()-lastReq);if(w>0)await new Promise(r=>setTimeout(r,w));lastReq=Date.now();
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&addressdetails=1&polygon_geojson=1&countrycodes=es&viewbox=-0.46,39.57,-0.27,39.40&bounded=1&q='+encodeURIComponent(q)+(extra||'');
+  const r=await fetch(u);if(!r.ok)throw new Error('http');return r.json();
+}
+const enValencia=r=>r.address&&(r.address.city==='València'||r.address.city==='Valencia'||r.address.municipality==='València');
+function lineasDe(r){
+  const g=r.geojson;if(!g)return[];
+  const f=c=>c.map(p=>[p[1],p[0]]);
+  if(g.type==='LineString')return[f(g.coordinates)];
+  if(g.type==='MultiLineString')return g.coordinates.map(f);
+  return[];
+}
+async function geocodeVia(v){
+  const cands=[`${TIPO_LARGO[v.t]||'Carrer de'} ${v.n}, València`,`${v.n}, València`,`Calle ${v.n}, València`];
+  for(const q of cands){
+    const j=(await nom(q)).filter(r=>r.category==='highway'&&enValencia(r));
+    if(j.length)return j.flatMap(lineasDe);
+  }
+  return[];
+}
+let hl=null;
+function pintar(lines,col){
+  if(!map)return;
+  if(!hl){hl=L.layerGroup().addTo(map)}
+  lines.forEach(l=>{const pl=L.polyline(l,{color:col||'#ff8a00',weight:7,opacity:.75,lineCap:'round'}).addTo(hl);
+    pl.on('click',e=>{map.setView(e.latlng,19.5);hl.clearLayers()})});
+}
+const hav=(a,b)=>{const R=6371000,t=Math.PI/180,dl=(b[0]-a[0])*t,dn=(b[1]-a[1])*t,x=Math.sin(dl/2)**2+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function cruce(A,B){
+  let best=null;const pa=A.flat(),pb=B.flat();
+  for(const a of pa)for(const b of pb){const d=hav(a,b);if(!best||d<best.d)best={d,p:[(a[0]+b[0])/2,(a[1]+b[1])/2]}}
+  return best;
+}
 async function search(){
-  let q=$('#q').value.trim();if(!q)return;
+  const q1=$('#q').value.trim(),q2=$('#q2').value.trim();if(!q1&&!q2)return;
+  const v1=resolverVia($('#q')),v2=resolverVia($('#q2')),{portal}=splitPortal(q1);
+  if(hl)hl.clearLayers();$('#res').style.display='none';
+  if(v1&&(v2||!q2)){
+    busy(true,'Buscando calle…');
+    try{
+      const A=await geocodeVia(v1);
+      if(!A.length){toast('No encuentro esa calle en el mapa');return}
+      if(v2){
+        const B=await geocodeVia(v2);
+        if(!B.length){toast('No encuentro la calle del cruce');return}
+        const c=cruce(A,B);
+        if(c&&c.d<150){pintar(A);pintar(B,'#1e90ff');goTo(c.p[0],c.p[1],`${v1.n} con ${v2.n}`);toast('Cruce encontrado');return}
+        pintar(A);pintar(B,'#1e90ff');map.fitBounds(L.latLngBounds(A.flat().concat(B.flat())),{padding:[30,30]});
+        toast('Esas calles no se cruzan. Toca una para ir al tramo');return;
+      }
+      if(portal){
+        const j=(await nom(`${TIPO_LARGO[v1.t]||'Carrer de'} ${v1.n} ${portal}, València`)).filter(enValencia);
+        const h=j.find(r=>r.address.house_number===portal)||j.find(r=>r.address.house_number);
+        if(h){pintar(A);goTo(+h.lat,+h.lon,`${v1.n} ${h.address.house_number}`);return}
+        toast('No encuentro ese número; muestro la calle');
+      }
+      pintar(A);map.fitBounds(L.latLngBounds(A.flat()),{padding:[30,30],maxZoom:19});
+      toast('Toca la calle naranja para ir a ese tramo');
+    }catch(e){toast('No se pudo buscar (¿sin conexión?)')}
+    finally{busy(false)}
+    return;
+  }
+  return searchLibre(q1||q2);
+}
+async function searchLibre(q){
   if(!/,/.test(q)&&!/valenc/i.test(q))q+=', Valencia';
   busy(true,'Buscando…');
   try{
@@ -364,7 +502,6 @@ function goTo(lat,lon,name){
 }
 function shortName(n){return String(n).split(',').slice(0,2).join(',').trim()}
 $('#bSearch').onclick=search;
-$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')search()});
 $('#bLoc').onclick=()=>{
   if(!navigator.geolocation){toast('Ubicación no disponible');return}
   busy(true,'Localizando…');

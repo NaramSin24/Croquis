@@ -1,11 +1,11 @@
 // Croquis · service worker. Cambia VERSION en cada actualización para avisar a los usuarios.
-const VERSION = '1.0.5';
+const VERSION = '1.0.6';
 const CACHE = 'croquis-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-180.png',
   'lib/leaflet.js', 'lib/leaflet.css', 'lib/layers.png', 'lib/layers-2x.png',
-  'lib/jspdf.umd.min.js'
+  'lib/jspdf.umd.min.js', 'lib/vias.js'
 ];
 
 self.addEventListener('install', e => {
