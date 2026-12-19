@@ -256,7 +256,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.13';
+const VERSION='1.0.15';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
 function tap(el,fn){
@@ -637,7 +637,7 @@ const SIGN={
   stop:{n:'Stop'},yield:{n:'Ceda'},light:{n:'Semáforo'},noentry:{n:'Dir. prohibida'},limit:{n:'Velocidad'}
 };
 const MARK={
-  impact:{n:'Impacto',vb:'-34 -34 68 68'},skid:{n:'Frenada',vb:'-5 -2.5 10 5'},debris:{n:'Restos',vb:'-3.5 -3 7 6'},
+  impact:{n:'Impacto',vb:'-34 -34 68 68'},burst:{n:'Colisión',vb:'-40 -40 80 80'},skid:{n:'Frenada',vb:'-5 -2.5 10 5'},debris:{n:'Restos',vb:'-3.5 -3 7 6'},
   stain:{n:'Mancha',vb:'-2.5 -2 5 4'},zebra:{n:'P. peatones',vb:'-2.5 -4 5 8'},solid:{n:'Línea cont.',vb:'-10 -1.5 20 3'},
   dashed:{n:'Línea disc.',vb:'-10 -1.5 20 3'},roadarrow:{n:'Flecha calz.',vb:'-3 -1.5 6 3'}
 };
@@ -835,6 +835,8 @@ function signHTML(it){
 function rnd(seed){let h=0;for(const ch of seed)h=(h*31+ch.charCodeAt(0))|0;return()=>{h=(h*1664525+1013904223)|0;return((h>>>8)&0xffff)/0xffff}}
 function markHTML(it,u){
   switch(it.k){
+    case 'burst':{const R=Math.max(1.8*u,34),pat=[1,.74,.92,.68,1,.8],pts=(k)=>{let h='';for(let i=0;i<18;i++){const a=i*Math.PI/9,b=a+Math.PI/18,ro=R*pat[i%6]*k,ri=R*.42*k;h+=`${f2(Math.cos(a)*ro)},${f2(Math.sin(a)*ro)} ${f2(Math.cos(b)*ri)},${f2(Math.sin(b)*ri)} `}return h};
+      return `<polygon points="${pts(1)}" fill="#fff" stroke="#111" stroke-width="${f2(R*.055)}" stroke-linejoin="miter"/><polygon points="${pts(.5)}" fill="#111"/>`}
     case 'impact':return `<circle r="26" fill="rgba(229,72,59,.22)" stroke="#e5483b" stroke-width="4"/><path d="M-16 -16L16 16M-16 16L16 -16" stroke="#e5483b" stroke-width="7" stroke-linecap="round"/>`;
     case 'skid':{const L=8*u,g=0.9*u,w=Math.max(0.3*u,0.05);return [-1,1].map(s=>`<line x1="${-L/2}" y1="${s*g}" x2="${L/2}" y2="${s*g}" stroke="#1d1d1d" stroke-opacity=".78" stroke-width="${w}"/>`).join('')}
     case 'debris':{const r=rnd(it.id);let h='';for(let i=0;i<16;i++){const a=r()*6.283,d=Math.sqrt(r())*3*u,s=(0.12+r()*.22)*u,x=Math.cos(a)*d,y=Math.sin(a)*d,k=r()*6.283;
@@ -1214,7 +1216,6 @@ $$('#selbar [data-a]').forEach(b=>tap(b,()=>{
   else if(a==='dup'){
     const c=JSON.parse(JSON.stringify(it));c.id=uid();
     if(c.p)c.p=c.p.map(q=>[q[0]+30,q[1]+30]);else if(c.pts)c.pts=c.pts.map(q=>[q[0]+30,q[1]+30]);else{c.x+=40;c.y+=40}
-    if(c.t==='veh'){const d=VEH[c.k];c.label=nextLabel(d.p);c.color=UC[(+c.label.slice(1)-1)%UC.length]}
     S.items.push(c);renderAll();select(c.id);touch();return;
   }
   else if(a==='del'){S.items=S.items.filter(i=>i.id!==it.id);selId=null;renderAll();touch();return}
@@ -1227,14 +1228,18 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ===================== DATOS ===================== */
-const sortUnits=()=>S.items.filter(i=>i.t==='veh').sort((a,b)=>{const ka=(a.label||'')[0]==='P'?1:0,kb=(b.label||'')[0]==='P'?1:0;return ka-kb||(a.label||'').localeCompare(b.label||'',undefined,{numeric:true})});
+const sortUnits=()=>{
+  const seen=new Map();
+  for(const i of S.items.filter(i=>i.t==='veh')){const key=i.label?i.label:'#'+i.id,g=seen.get(key);if(!g)seen.set(key,{...i});else if(!g.desc&&i.desc)g.desc=i.desc}
+  return [...seen.values()].sort((a,b)=>{const ka=(a.label||'')[0]==='P'?1:0,kb=(b.label||'')[0]==='P'?1:0;return ka-kb||(a.label||'').localeCompare(b.label||'',undefined,{numeric:true})});
+};
 function openData(){
   const m=S.meta;
   $('#fUnidad').value=m.unidad||'';$('#fFecha').value=m.fecha||'';$('#fLugar').value=m.lugar||'';
   $('#fDil').value=m.dil||'';$('#fAgente').value=m.agente||'';$('#fObs').value=m.obs||'';
   const us=sortUnits();
   $('#legendList').innerHTML=us.length?us.map(i=>`<div style="margin:6px 0"><b>${esc(i.label||'·')}</b> <small style="color:#888">${VEH[i.k].n}</small><input data-lg="${i.id}" value="${esc(i.desc||'')}" placeholder="Marca, modelo, matrícula, conductor…"></div>`).join(''):'<p class="hint" style="padding:0">Añade unidades en el dibujo y aquí podrás describirlas.</p>';
-  $$('#legendList input').forEach(inp=>inp.oninput=()=>{const it=S.items.find(i=>i.id===inp.dataset.lg);if(it){it.desc=inp.value;touch()}});
+  $$('#legendList input').forEach(inp=>inp.oninput=()=>{const it=S.items.find(i=>i.id===inp.dataset.lg);if(it){S.items.forEach(o=>{if(o.t==='veh'&&(o===it||(it.label&&o.label===it.label)))o.desc=inp.value});touch()}});
   $('#mData').classList.add('on');
 }
 for(const [id,key] of [['fUnidad','unidad'],['fFecha','fecha'],['fLugar','lugar'],['fDil','dil'],['fAgente','agente'],['fObs','obs']]){
