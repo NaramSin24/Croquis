@@ -38,6 +38,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 /* mapa */
 .qcol{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;gap:6px}
 .qcol input{width:100%}
+.qrow{display:flex;gap:6px}.qrow #q{flex:1;min-width:0}.qcol .qrow #qn{width:66px;flex:none;text-align:center}
 #sug{display:none;position:absolute;left:0;right:0;top:100%;margin-top:2px;z-index:1200;background:#0c0c0c;border:1px solid #ff8a00;border-radius:10px;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;box-shadow:0 12px 26px #000a}
 #sug.on{display:block}
 #sug button{display:flex;gap:8px;align-items:baseline;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid #222;border-radius:0;padding:11px 12px;min-height:46px;color:#eee;font-size:16px}
@@ -149,7 +150,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
   <section class="screen on" id="sMap">
     <div class="row">
       <div class="qcol">
-        <input id="q" type="search" placeholder="Calle y nº (ej.: Av. França 30)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <div class="qrow"><input id="q" type="search" placeholder="Calle (ej.: Av. França)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><input id="qn" type="text" inputmode="numeric" maxlength="4" placeholder="Nº" autocomplete="off" aria-label="Número de la calle"></div>
         <input id="q2" type="search" placeholder="Cruce con… (opcional)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         <div id="sug"></div>
       </div>
@@ -255,7 +256,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.7';
+const VERSION='1.0.8';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-3);
@@ -416,9 +417,12 @@ function elegirVia(inp,i){
     if(sb.classList.contains('on')&&sugFor===el&&!el.dataset.vid){const b=sb.querySelector('button');if(b)elegirVia(el,+b.dataset.i)}
     el.blur();search()}});
 });
+$('#qn').addEventListener('input',()=>{if($('#qn').value)$('#q2').value='';delete $('#q2').dataset.vid});
+$('#q2').addEventListener('input',()=>{if($('#q2').value)$('#qn').value=''});
+$('#qn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#qn').blur();search()}});
 $('#sug').addEventListener('mousedown',e=>e.preventDefault());
 $('#sug').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!sugFor)return;const el=sugFor;elegirVia(el,+b.dataset.i);
-  if(el.id==='q'&&!$('#q2').value){$('#q2').focus()}else{el.blur();search()}});
+  if(el.id==='q'&&!$('#q2').value&&!$('#qn').value){$('#q2').focus()}else{el.blur();search()}});
 function resolverVia(inp){
   if(!inp.value.trim())return null;
   if(inp.dataset.vid)return idx()[+inp.dataset.vid];
@@ -429,6 +433,11 @@ let lastReq=0;
 async function nom(q,extra){
   const w=1100-(Date.now()-lastReq);if(w>0)await new Promise(r=>setTimeout(r,w));lastReq=Date.now();
   const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=20&addressdetails=1&polygon_geojson=1&countrycodes=es&viewbox=-0.46,39.57,-0.27,39.40&bounded=1&q='+encodeURIComponent(q)+(extra||'');
+  const r=await fetch(u);if(!r.ok)throw new Error('http');return r.json();
+}
+async function nomEstr(calle){
+  const w=1100-(Date.now()-lastReq);if(w>0)await new Promise(r=>setTimeout(r,w));lastReq=Date.now();
+  const u='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=10&addressdetails=1&countrycodes=es&viewbox=-0.46,39.57,-0.27,39.40&bounded=1&city='+encodeURIComponent('València')+'&street='+encodeURIComponent(calle);
   const r=await fetch(u);if(!r.ok)throw new Error('http');return r.json();
 }
 const enValencia=r=>r.address&&(r.address.city==='València'||r.address.city==='Valencia'||r.address.municipality==='València');
@@ -462,7 +471,7 @@ function cruce(A,B){
 }
 async function search(){
   const q1=$('#q').value.trim(),q2=$('#q2').value.trim();if(!q1&&!q2)return;
-  const v1=resolverVia($('#q')),v2=resolverVia($('#q2')),{portal}=splitPortal(q1);
+  const v1=resolverVia($('#q')),v2=resolverVia($('#q2')),portal=(v2?'':$('#qn').value.replace(/\D/g,''))||splitPortal(q1).portal;
   if(hl)hl.clearLayers();$('#res').style.display='none';
   if(v1&&(v2||!q2)){
     busy(true,'Buscando calle…');
@@ -478,10 +487,12 @@ async function search(){
         toast('Esas calles no se cruzan. Toca una para ir al tramo');return;
       }
       if(portal){
-        const j=(await nom(`${TIPO_LARGO[v1.t]||'Carrer de'} ${v1.n} ${portal}, València`)).filter(enValencia);
-        const h=j.find(r=>r.address.house_number===portal)||j.find(r=>r.address.house_number);
-        if(h){pintar(A);goTo(+h.lat,+h.lon,`${v1.n} ${h.address.house_number}`);return}
-        toast('No encuentro ese número; muestro la calle');
+        const calle=`${TIPO_LARGO[v1.t]||'Carrer de'} ${v1.n}`;
+        let h=(await nom(`${calle} ${portal}, València`)).filter(enValencia).find(r=>r.address.house_number===portal);
+        if(!h){h=(await nomEstr(`${portal} ${calle}`)).filter(enValencia).find(r=>r.address.house_number===portal)}
+        if(!h){h=(await nomEstr(`${portal} ${v1.n}`)).filter(enValencia).find(r=>r.address.house_number===portal)}
+        if(h){goTo(+h.lat,+h.lon,`${v1.n} ${h.address.house_number}`);toast(`${v1.n} ${portal} encontrado`);return}
+        toast(`No encuentro el nº ${portal} en el mapa; muestro la calle`);
       }
       pintar(A);map.fitBounds(L.latLngBounds(A.flat()),{padding:[30,30],maxZoom:19});
       toast('Toca la calle naranja para ir a ese tramo');
@@ -507,6 +518,7 @@ async function searchLibre(q){
 }
 function goTo(lat,lon,name){
   if(!map)return;
+  if(hl)hl.clearLayers();
   map.setView([lat,lon],19.5);
   if(name&&!S.meta.lugar){S.meta.lugar=shortName(name)}
 }
@@ -557,7 +569,7 @@ function afterCapture(){
   fitView();setBg();renderAll();undoStack=[];redoStack=[];touch();show('sDraw');
   if(!S.items.length)toast('Elige iconos abajo y arrástralos');
 }
-$('#bUse').onclick=useView;
+$('#bUse').onclick=()=>{if(hl)hl.clearLayers();useView()};
 
 /* ===================== DIBUJO · biblioteca ===================== */
 const VEH={
