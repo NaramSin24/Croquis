@@ -222,11 +222,14 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <div class="modal" id="mData"><div class="card">
   <button class="x sm" data-close>Cerrar</button>
   <h2>Datos del croquis</h2>
-  <label>Unidad (cabecera del PDF)</label><input id="fUnidad">
+  <label>Situación</label><input id="fLugar" placeholder="Calle, número, cruce…">
   <label>Fecha y hora</label><input id="fFecha" type="datetime-local">
-  <label>Lugar</label><input id="fLugar" placeholder="Calle, número, cruce…">
-  <label>Nº de diligencias / atestado</label><input id="fDil">
-  <label>Instructor (NIP)</label><input id="fAgente">
+  <label>Atestado nº</label><input id="fDil">
+  <label>Dibujado (NIP)</label><input id="fAgente">
+  <p class="hint" style="padding:2px 0 0">Escala: va siempre «S/E» (sin escala), no hay que rellenarla.</p>
+  <label>Escudo del PDF</label>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span id="logoSt" class="hint" style="padding:0"></span><button class="sm" id="logoLoad" type="button">Cargar escudo</button><button class="sm" id="logoDel" type="button" style="color:#ff6b5e">Quitar</button><input id="logoFile" type="file" accept="image/*" style="display:none"></div>
+  <p class="hint" style="padding:2px 0 0">El escudo se guarda solo en este móvil; no se sube a ningún sitio.</p>
   <label>Leyenda de unidades</label>
   <div id="legendList" style="font-size:14px"></div>
   <label>Observaciones</label><textarea id="fObs" placeholder="Condiciones de la vía, meteorología, notas…"></textarea>
@@ -261,7 +264,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.0.16';
+const VERSION='1.1.0';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
 function tap(el,fn){
@@ -277,7 +280,7 @@ const f2=n=>Math.round(n*100)/100;
 const UC=['#111111','#ffffff','#7b7f85'];
 const LC=['#e5483b','#111111','#2f7de1','#f59e0b','#ffffff','#2fa84f'];
 const SHEETS={
-  h:{W:1800,H:840,pw:297,ph:210,m:10,name:'Horizontal'},
+  h:{W:1800,H:930,pw:297,ph:210,m:10,name:'Horizontal (plantilla)'},
   v:{W:1200,H:1240,pw:210,ph:297,m:10,name:'Vertical'}
 };
 const LAYERS={
@@ -1238,16 +1241,31 @@ const sortUnits=()=>{
   for(const i of S.items.filter(i=>i.t==='veh')){const key=i.label?i.label:'#'+i.id,g=seen.get(key);if(!g)seen.set(key,{...i});else if(!g.desc&&i.desc)g.desc=i.desc}
   return [...seen.values()].sort((a,b)=>{const ka=(a.label||'')[0]==='P'?1:0,kb=(b.label||'')[0]==='P'?1:0;return ka-kb||(a.label||'').localeCompare(b.label||'',undefined,{numeric:true})});
 };
+const LOGO_KEY='cq_logo';
+const getLogo=()=>{try{return localStorage.getItem(LOGO_KEY)||''}catch(e){return ''}};
+function logoSt(){$('#logoSt').textContent=getLogo()?'✓ escudo cargado en este móvil':'sin escudo cargado'}
+$('#logoLoad').onclick=()=>$('#logoFile').click();
+$('#logoDel').onclick=()=>{try{localStorage.removeItem(LOGO_KEY)}catch(e){}logoSt()};
+$('#logoFile').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{const im=new Image();im.onload=()=>{
+    const k=Math.min(1,600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    try{localStorage.setItem(LOGO_KEY,c.toDataURL('image/jpeg',0.92))}catch(err){toast('No se pudo guardar el escudo')}
+    logoSt()};im.onerror=()=>toast('Imagen no válida');im.src=r.result};
+  r.readAsDataURL(f);
+};
 function openData(){
   const m=S.meta;
-  $('#fUnidad').value=m.unidad||'';$('#fFecha').value=m.fecha||'';$('#fLugar').value=m.lugar||'';
+  logoSt();$('#fFecha').value=m.fecha||'';$('#fLugar').value=m.lugar||'';
   $('#fDil').value=m.dil||'';$('#fAgente').value=m.agente||'';$('#fObs').value=m.obs||'';
   const us=sortUnits();
   $('#legendList').innerHTML=us.length?us.map(i=>`<div style="margin:6px 0"><b>${esc(i.label||'·')}</b> <small style="color:#888">${VEH[i.k].n}</small><input data-lg="${i.id}" value="${esc(i.desc||'')}" placeholder="Marca, modelo, matrícula, conductor…"></div>`).join(''):'<p class="hint" style="padding:0">Añade unidades en el dibujo y aquí podrás describirlas.</p>';
   $$('#legendList input').forEach(inp=>inp.oninput=()=>{const it=S.items.find(i=>i.id===inp.dataset.lg);if(it){S.items.forEach(o=>{if(o.t==='veh'&&(o===it||(it.label&&o.label===it.label)))o.desc=inp.value});touch()}});
   $('#mData').classList.add('on');
 }
-for(const [id,key] of [['fUnidad','unidad'],['fFecha','fecha'],['fLugar','lugar'],['fDil','dil'],['fAgente','agente'],['fObs','obs']]){
+for(const [id,key] of [['fFecha','fecha'],['fLugar','lugar'],['fDil','dil'],['fAgente','agente'],['fObs','obs']]){
   $('#'+id).addEventListener('input',e=>{S.meta[key]=e.target.value;if(key==='agente')try{localStorage.setItem('cq_agente',e.target.value)}catch(_){}if(key==='unidad')try{localStorage.setItem('cq_unidad',e.target.value)}catch(_){}touch()});
 }
 
@@ -1271,7 +1289,70 @@ async function renderSheet(scale){
   return c.toDataURL('image/jpeg',0.92);
 }
 let pdfBlob=null,pdfName='croquis.pdf';
+/* Hoja horizontal: plantilla oficial de croquis (A4 apaisado, medidas en puntos) */
 async function buildPDF(){
+  if(S.orient==='v')return buildPDFv();
+  const {jsPDF}=window.jspdf,M=S.meta;
+  const doc=new jsPDF({orientation:'landscape',unit:'pt',format:'a4'});
+  const jpg=await renderSheet(2);
+  doc.addImage(jpg,'JPEG',20,35,793,409.8);
+  doc.setDrawColor(0);
+  const L=(x1,y1,x2,y2,w)=>{doc.setLineWidth(w);doc.line(x1,y1,x2,y2)};
+  // marco del dibujo
+  L(18,33,813,33,3.5);L(814.5,33,814.5,518.3,3.5);L(18,33,18,513,3.5);
+  // cajetín
+  [[17.1,173.4,446.1,3],[20.8,172.4,448.8,.75],[171.9,517,446.1,3],[172.9,516,448.8,.75],[515.5,719.6,446.1,3],[516.5,718.6,448.8,.75],[718.1,816.8,446.1,3],[719.1,813,448.8,.75],
+   [172.9,516,488.4,.5],[172.9,516,489.4,.5],[516.5,718.6,488.4,.5],[516.5,719.6,489.4,.5],[719.1,808.5,488.4,.5],[718.1,808.5,489.4,.5],
+   [25.3,172.4,524.2,3],[21.6,173.4,526.9,.75],[172.9,516,523.1,.75],[171.9,517,525.7,3],[516.5,813,523.1,.75],[515.5,816.8,525.7,3]].forEach(a=>L(a[0],a[2],a[1],a[2],a[3]));
+  [[21.2,448.4,525.7,.75],[18.6,444.6,527.2,3],[173.2,452.9,488.6,.5],[172.2,452.9,489.6,.5],[173.2,489.1,519,.5],[172.2,488.1,521.2,.5],
+   [516.7,452.9,488.6,.5],[515.7,452.9,488.6,.5],[516.7,489.1,519,.5],[515.7,489.1,519,.5],[719.4,452.9,488.6,.5],[718.4,452.9,488.6,.5],
+   [815.2,444.6,489.6,3],[812.6,448.4,488.6,.75],[815.2,488.1,527.2,3],[812.6,489.1,523.5,.75]].forEach(a=>L(a[0],a[1],a[0],a[2],a[3]));
+  // escudo
+  const lg=getLogo();
+  if(lg){try{doc.addImage(lg,/image\/png/.test(lg.slice(0,20))?'PNG':'JPEG',57.5,451.3,80,80.6)}catch(e){}}
+  // rótulos
+  doc.setTextColor(0);doc.setFont('times','normal');doc.setFontSize(12);
+  const sp=(t,x,y)=>doc.text(t,x,y,{charSpace:3});
+  sp('SITUACION:',176.3,460.3);sp('DIBUJADO:',519.8,460.3);doc.text('ESCALA:',722.5,460.3);doc.text('S/E',758.1,474.1);
+  sp('FECHA:',176.3,503.75);doc.text('HORA :',410.9,503.75);sp('ATESTADO Nº:',519.8,503.75);
+  // valores
+  const fit=(t,x,x2,y,sz)=>{t=String(t||'').replace(/\s+/g,' ').trim();if(!t)return;sz=sz||12;doc.setFontSize(sz);while(sz>7&&doc.getTextWidth(t)>x2-x){sz-=.5;doc.setFontSize(sz)}doc.text(t,x,y);doc.setFontSize(12)};
+  let fe='',ho='';
+  if(M.fecha){const d=String(M.fecha).match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/);if(d){fe=d[3]+'/'+d[2]+'/'+d[1];ho=d[4]||''}else fe=M.fecha}
+  fit(fe,240,400,503.75);fit(ho,452,510,503.75);fit(M.dil,640,808,503.75);fit(M.agente,612,714,460.3);
+  {
+    const t=String(M.lugar||'').replace(/\s+/g,' ').trim();
+    if(t){
+      doc.setFontSize(12);const w1=234;let l1='',rest=t;
+      const words=t.split(' ');let i=0;
+      while(i<words.length){const c=l1?l1+' '+words[i]:words[i];if(doc.getTextWidth(c)<=w1)l1=c;else break;i++}
+      if(!l1){l1=t.slice(0,30);i=1;rest=t.slice(30)}else rest=words.slice(i).join(' ');
+      doc.text(l1,278,460.3);
+      if(rest)fit(rest,176.3,510,475,12);
+    }
+  }
+  if(S.hasMap&&S.attr){doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(110);doc.text(S.attr,20,548);doc.setTextColor(0)}
+  // leyenda y observaciones: segunda hoja
+  const us=sortUnits(),obs=(M.obs||'').trim();
+  if(us.length||obs){
+    doc.addPage();
+    const X=40,Wd=761;let y=50;
+    doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('CROQUIS · LEYENDA Y OBSERVACIONES',X,y);y+=8;
+    doc.setLineWidth(.6);doc.line(X,y,X+Wd,y);y+=16;
+    doc.setFont('helvetica','normal');doc.setFontSize(9);
+    doc.text('Situación: '+(M.lugar||'—')+'   ·   Fecha: '+fe+(ho?'  Hora: '+ho:'')+'   ·   Atestado nº: '+(M.dil||'—'),X,y);y+=20;
+    const blk=(title,lines)=>{
+      doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text(title,X,y);y+=15;
+      doc.setFont('helvetica','normal');doc.setFontSize(10);
+      lines.forEach(l=>{if(y>550){doc.addPage();y=50}doc.text(l,X,y);y+=13.5});y+=10;
+    };
+    const leg=[];us.forEach(i=>leg.push(...doc.splitTextToSize(`${i.label||'·'}: ${VEH[i.k].n}${i.desc?' · '+i.desc:''}`,Wd)));
+    if(leg.length)blk('LEYENDA',leg);
+    if(obs)blk('OBSERVACIONES',doc.splitTextToSize(obs,Wd));
+  }
+  return {blob:doc.output('blob'),jpg};
+}
+async function buildPDFv(){
   const sh=SHEETS[S.orient],m=sh.m,pw=sh.pw,ph=sh.ph,cw=pw-2*m,{jsPDF}=window.jspdf;
   const doc=new jsPDF({orientation:S.orient==='h'?'landscape':'portrait',unit:'mm',format:'a4'});
   const M=S.meta;
@@ -1332,6 +1413,7 @@ async function buildPDF(){
 async function openPdf(){
   busy(true,'Generando PDF…');
   try{
+    if(S.orient==='h'&&!getLogo())toast('Falta cargar el escudo (Datos → Cargar escudo)');
     const {blob,jpg}=await buildPDF();pdfBlob=blob;
     const safe=(S.meta.lugar||'croquis').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 _-]/g,'').trim().replace(/\s+/g,'_').slice(0,40)||'croquis';
     pdfName=`Croquis_${safe}_${(S.meta.fecha||'').slice(0,10)}.pdf`;
