@@ -264,7 +264,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.1.1';
+const VERSION='1.1.2';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
 function tap(el,fn){
@@ -1310,7 +1310,7 @@ async function buildPDF(){
    [815.2,444.6,489.6,3],[812.6,448.4,488.6,.75],[815.2,488.1,527.2,3],[812.6,489.1,523.5,.75]].forEach(a=>L(a[0],a[1],a[0],a[2],a[3]));
   // escudo
   const lg=getLogo();
-  if(lg){try{doc.addImage(lg,/image\/png/.test(lg.slice(0,20))?'PNG':'JPEG',57.5,451.3,80,80.6)}catch(e){}}
+  if(lg){try{doc.addImage(lg,/image\/png/.test(lg.slice(0,20))?'PNG':'JPEG',61.8,451.2,70,70.4)}catch(e){}}
   // rótulos
   doc.setTextColor(0);doc.setFont('times','normal');doc.setFontSize(12);
   const sp=(t,x,y)=>doc.text(t,x,y,{charSpace:3});
