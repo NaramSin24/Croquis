@@ -264,7 +264,7 @@ label{display:block;font-size:12px;color:#aaa;margin:10px 0 4px}
 <script>
 'use strict';
 /* ===================== utilidades ===================== */
-const VERSION='1.1.0';
+const VERSION='1.1.1';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* Toque fiable: actúa al levantar el dedo (si apenas se movió) en vez de esperar al 'click', que en el móvil se pierde con el más mínimo roce. */
 function tap(el,fn){
@@ -1275,6 +1275,7 @@ async function renderSheet(scale){
   const sh=SHEETS[S.orient];
   const clone=svg.cloneNode(true);
   clone.querySelector('#ui').remove();
+  {const go=clone.querySelector('#'+gOver.id);if(go&&go.firstElementChild)go.firstElementChild.remove()} // sin barra de escala en el PDF (va S/E)
   clone.removeAttribute('style');clone.removeAttribute('id');
   clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
   clone.setAttribute('viewBox',`0 0 ${sh.W} ${sh.H}`);
@@ -1332,24 +1333,6 @@ async function buildPDF(){
     }
   }
   if(S.hasMap&&S.attr){doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(110);doc.text(S.attr,20,548);doc.setTextColor(0)}
-  // leyenda y observaciones: segunda hoja
-  const us=sortUnits(),obs=(M.obs||'').trim();
-  if(us.length||obs){
-    doc.addPage();
-    const X=40,Wd=761;let y=50;
-    doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('CROQUIS · LEYENDA Y OBSERVACIONES',X,y);y+=8;
-    doc.setLineWidth(.6);doc.line(X,y,X+Wd,y);y+=16;
-    doc.setFont('helvetica','normal');doc.setFontSize(9);
-    doc.text('Situación: '+(M.lugar||'—')+'   ·   Fecha: '+fe+(ho?'  Hora: '+ho:'')+'   ·   Atestado nº: '+(M.dil||'—'),X,y);y+=20;
-    const blk=(title,lines)=>{
-      doc.setFont('helvetica','bold');doc.setFontSize(10.5);doc.text(title,X,y);y+=15;
-      doc.setFont('helvetica','normal');doc.setFontSize(10);
-      lines.forEach(l=>{if(y>550){doc.addPage();y=50}doc.text(l,X,y);y+=13.5});y+=10;
-    };
-    const leg=[];us.forEach(i=>leg.push(...doc.splitTextToSize(`${i.label||'·'}: ${VEH[i.k].n}${i.desc?' · '+i.desc:''}`,Wd)));
-    if(leg.length)blk('LEYENDA',leg);
-    if(obs)blk('OBSERVACIONES',doc.splitTextToSize(obs,Wd));
-  }
   return {blob:doc.output('blob'),jpg};
 }
 async function buildPDFv(){
